@@ -1,6 +1,6 @@
 # Frontend engineering reference
 
-Use `frontend-quality` for the user-task hypothesis, compositional restraint, reduction pass, and rendered evidence. Use the project’s existing design system and accessible primitives; for a new UI foundation, use `scaffold-design-system` after the hierarchy is known. This reference owns implementation mechanics only.
+Use `frontend-quality` for the user-task hypothesis, compositional restraint, reduction pass, and rendered evidence. Use the project’s existing design system and accessible primitives. This reference owns implementation mechanics only.
 
 - **Prefer native browser primitives over manual JS reimplementations:** use native `position: sticky`, native scroll containers, and CSS paint order rather than JS-positioned clones, manually forwarded `wheel`/`touch` events, or `clip-path`/mask occlusion tricks, which routinely break `deltaMode` wheel scrolling, touch panning, scroll-chaining at edges, hit-testing, and `IntersectionObserver`-vs-render timing.
 - **Use native semantics before ARIA:** icon-only controls need accessible names; decorative elements are hidden from assistive technology. Preserve visible `:focus-visible` treatment and use established keyboard/focus primitives rather than hand-rolled logic.

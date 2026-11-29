@@ -67,20 +67,7 @@ def test_skill_composition_has_one_owner_and_scoped_callees() -> None:
     assert "the caller keeps authority over why and when the callee runs" in routes
     assert "may not reopen the selected route or broaden the deliverable" in routes
     assert "contribute only the boundary, domain, or execution mechanics unique to them" in routes
-    assert "hardening rubrics, not ordinary skills" in routes
 
-
-def test_generation_workflows_route_specialist_reviews_through_harden() -> None:
-    expected_routes = {
-        "procedures/scaffold-auth.md": "harden --audit sec-authz",
-        "procedures/scaffold-secrets.md": "harden --audit sec-appsec",
-        "procedures/scaffold-tenant-schema.md": "harden --audit tenant-boundaries",
-        "procedures/scaffold-deploy.md": "harden --audit operations-readiness",
-        "procedures/scaffold-design-system.md": "harden --audit ux-design",
-        "procedures/external-integration.md": "harden --audit api-surface-designer",
-    }
-    for path, route in expected_routes.items():
-        assert route in _text(path)
 
 
 def test_clarification_and_shortcut_have_one_detailed_owner() -> None:
@@ -109,12 +96,10 @@ def test_frontend_route_preserves_project_family_and_prototype_boundary() -> Non
 
 def test_evidence_maturity_and_effort_axes_do_not_collapse() -> None:
     judging = _text("procedures/judging.md")
-    harden = _text("procedures/harden.md")
     grill = _text("procedures/grill-me.md")
     assert "Review tiers describe rigor" in judging
-    assert "Maturity is one axis" in harden
     assert "Lightweight clarification" in grill
-    assert "quick reversible iteration" not in "\n".join((judging, harden, grill))
+    assert "quick reversible iteration" not in "\n".join((judging, grill))
 
 
 def test_llm_eval_depth_and_open_weight_economics_are_stage_aware() -> None:
@@ -145,15 +130,11 @@ def test_representative_route_matrix_is_complete() -> None:
         "experimental-personal-llm": "llm-ops",
         "cheaper-model-promotion": "model-frontier",
         "independent-task-judgment": "judging",
-        "personal-l1-hardening": "harden",
-        "paid-single-user-l3": "harden",
-        "missing-rubric-package": "harden",
-        "exposed-secret": "harden",
         "routine-handoff": "explain-change",
         "release-shortcut": "iteration-shortcut",
         "historical-contract-conflict": "context-engineering",
     }
-    assert len(cases) == 22
+    assert len(cases) == 18
     for owner in set(cases.values()):
         assert (PROCEDURES / f"{owner}.md").is_file(), owner
 

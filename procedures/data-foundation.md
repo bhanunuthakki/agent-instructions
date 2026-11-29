@@ -1,11 +1,11 @@
 ---
 name: data-foundation
-description: Design or change durable application state, schemas, data pipelines, or sources of truth with local-first simplicity, explicit lifecycle, recovery, and a deliberate commercial transition seam.
+description: Design or change durable application state, schemas, data pipelines, or sources of truth with local-first simplicity, explicit lifecycle and recovery.
 ---
 
 # Data Foundation
 
-Build the smallest trustworthy data layer for the current product profile. Personal tools default to local, single-user storage; multi-user or tenant isolation is a separate explicit transition.
+Build the smallest trustworthy data layer for the product's real use. Default to local, single-user storage: the simplest durable store that meets integrity, query, backup, and recovery needs. Add identity, sync, or tenancy only when actual users or topology require it.
 
 ## Data contract
 
@@ -22,13 +22,6 @@ Before adding or changing persistence, identify:
 
 Do not add a second persisted representation when a query or projection suffices. Do not use an execution attempt ID as a logical idempotency key. Do not claim a backup without a restore check.
 
-## Product profiles
-
-- **Local single-user:** choose the simplest durable store that meets integrity, query, backup, and recovery needs. No `tenant_id` requirement.
-- **Hosted single-customer or distributed client:** add deployment, sync, identity, and recovery controls that the actual topology requires.
-- **Multi-user:** use identity and authorization appropriate to the actual users and shared resources; multiple users alone do not require tenancy.
-- **Multi-tenant:** invoke `scaffold-tenant-schema` only when the profile explicitly requires isolated customer tenants, with its required tenant-boundary evidence.
-
 ## Handoff
 
-Report the source of truth, read/write owners, schema or contract changes, migration/backfill and recovery evidence, retained data risks, and the explicit trigger that would require the next product profile.
+Report the source of truth, read/write owners, schema or contract changes, migration/backfill and recovery evidence and retained data risks.

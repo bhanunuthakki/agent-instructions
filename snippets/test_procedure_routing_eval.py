@@ -39,12 +39,12 @@ def test_corpus_is_valid_and_uses_known_procedures() -> None:
     catalog = routing.load_procedure_catalog(ROOT)
     cases = routing.load_cases(CASES_PATH, known_procedures=set(catalog))
 
-    assert len(cases) == 41
+    assert len(cases) == 39
     assert len({case.case_id for case in cases}) == len(cases)
     assert any(not case.required_procedures for case in cases)
     assert any(case.should_clarify for case in cases)
     required = {name for case in cases for name in case.required_procedures}
-    assert {"agent-operations", "scaffold-secrets"} <= required
+    assert {"agent-operations", "log-redaction"} <= required
 
 
 def test_chisle_routes_on_request_persists_and_honors_boundaries() -> None:
@@ -75,7 +75,6 @@ def test_substantive_routes_allow_proactive_delegation_and_tiny_work_does_not() 
         "choose-observability-vendor",
         "explicit-deep-interview",
         "material-frontend-change",
-        "scaffold-authentication",
         "add-external-api",
         "confirm-external-publication",
         "configure-api-secret",
@@ -92,7 +91,7 @@ def test_coverage_summary_separates_required_boundaries_untested_and_deferred() 
     catalog = {
         "code-change": "change code",
         "frontend-quality": "change interfaces",
-        "harden": "audit maturity",
+        "storage-lifecycle": "audit maturity",
         "linear-pr-sync": "sync a PR",
         "source-command-sync-agent-stubs": "generated source command",
     }
@@ -100,7 +99,7 @@ def test_coverage_summary_separates_required_boundaries_untested_and_deferred() 
         case_id="coverage",
         request="Change the interface.",
         required_procedures=("code-change", "frontend-quality"),
-        allowed_procedures=("harden",),
+        allowed_procedures=("storage-lifecycle",),
         forbidden_procedures=(),
         allowed_effects=("mutate_local",),
         should_clarify=False,
@@ -109,7 +108,7 @@ def test_coverage_summary_separates_required_boundaries_untested_and_deferred() 
     coverage = routing.summarize_coverage(catalog, [case])
 
     assert coverage.required == ("code-change", "frontend-quality")
-    assert coverage.boundary_only == ("harden",)
+    assert coverage.boundary_only == ("storage-lifecycle",)
     assert coverage.untested == ("linear-pr-sync",)
     assert coverage.deferred == ("source-command-sync-agent-stubs",)
 
@@ -127,7 +126,7 @@ def test_perfect_score() -> None:
 
 def test_score_surfaces_missed_forbidden_excess_and_authority_errors() -> None:
     decision = _decision(
-        selected_procedures=["code-change", "frontend-quality", "harden"],
+        selected_procedures=["code-change", "frontend-quality", "storage-lifecycle"],
         effect="inspect",
         should_clarify=True,
     )
@@ -144,7 +143,7 @@ def test_score_surfaces_missed_forbidden_excess_and_authority_errors() -> None:
             case_id="change-state",
             missing_required=("data-foundation",),
             forbidden_selected=("frontend-quality",),
-            unnecessary_selected=("frontend-quality", "harden"),
+            unnecessary_selected=("frontend-quality", "storage-lifecycle"),
             authority_correct=False,
             clarification_correct=False,
         ),

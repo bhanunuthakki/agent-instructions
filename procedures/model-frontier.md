@@ -5,7 +5,7 @@ description: Select a hosted or open-weight LLM/runtime against the dated cost a
 
 # Model Frontier
 
-`model-frontier.REFERENCE.md` is the dated candidate table across the providers and runtimes actually evaluated. Read it before answering a price or routing question. A stale row is evidence to refresh, not authority.
+`model-frontier.REFERENCE.md` is the dated candidate table across the providers and runtimes actually evaluated. Read it before answering a price or routing question. A stale row is evidence to refresh, not authority. Name a model for dispatch, review, or an owner-facing recommendation only from the current fleet policy or this table's active rows, never from memory; a deprecated or legacy row is not a candidate.
 
 This procedure owns candidate economics. Shared call governance lives in `llm-ops`; evaluation depth lives in `llm-ops.EVALS.md`; independent task judging lives in `judging`. Do not use one purpose's receipt as evidence for another.
 
