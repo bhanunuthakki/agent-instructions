@@ -43,7 +43,7 @@ Read [context-engineering.REFERENCE.md](context-engineering.REFERENCE.md) when p
 
 - State the user-visible outcome, success criteria, hard constraints, evidence needs, authority boundaries, and stop rules.
 - Use absolute language only for genuine invariants. Express judgment calls as decision rules.
-- State each instruction once at the narrowest scope that reliably applies.
+- State each instruction once at the narrowest scope that reliably applies. When you add guidance, name the prose you deleted or merged, or state why none.
 - Merge overlapping routes around one owner and make adjacent owners name their handoff. The routing catalog should be collectively exhaustive for supported work without making every task load every procedure: one primary deliverable owner plus controls for actual changed boundaries, sharing one outcome and evidence record.
 - Remove scaffolding for behavior the target model and tool interface already perform reliably.
 - Do not add repeated verification prompts for a model that already verifies proactively. Keep explicit checks only where they define required evidence, a risk control, or a completion gate.

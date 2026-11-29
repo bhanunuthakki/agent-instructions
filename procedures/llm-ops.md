@@ -37,7 +37,7 @@ Read only the reference needed for the task:
 - Do not classify with keyword or substring matching when a schema enum expresses the result.
 - Do not return `{}`, `[]`, `None`, or a guessed value after parse or provider failure; these are indistinguishable from legitimate empty results.
 - Keep prompts outcome-focused: purpose, relevant evidence, hard constraints, output schema, success criteria, authority boundary, and stop condition. Remove repeated rules and examples unless an eval shows they correct a real gap.
-- Treat prompt changes, model changes, reasoning changes, and optional provider features as separate treatments so regressions remain attributable.
+- Treat prompt changes, model changes, reasoning changes, and optional provider features as separate treatments so regressions remain attributable. Do not lower reasoning effort silently for deep synthesis: run the required effort or state the route change.
 
 ## Completion
 

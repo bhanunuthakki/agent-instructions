@@ -34,7 +34,7 @@ Before a material change to an established interface:
 3. Inspect the affected baseline and nearest shipped sibling and registered family when continuity matters.
 4. Repair a missing field, file, or unusable recipe within an authorized project change; otherwise report the specific gap. Never borrow a sibling project's rules as a silent substitute.
 
-Extend registered masters for legitimate new needs; do not create a competing page-local styling system. A consequential family departure needs a typed rationale and an adversarial continuity test when the project contract requires those controls. Preserve the tested extension path rather than treating current design choices as immutable. Exact tokens, recipes, exceptions, and geometry remain project-owned.
+Extend registered masters for legitimate new needs; do not create a competing page-local styling system. Prefer one short design skill, one executable token and control owner, and a browser check over regex or prose style guards. A consequential family departure needs a typed rationale and an adversarial continuity test when the project contract requires those controls. Preserve the tested extension path rather than treating current design choices as immutable. Exact tokens, recipes, exceptions, and geometry remain project-owned.
 
 Read [frontend-quality.PRIMITIVES.md](frontend-quality.PRIMITIVES.md) when defining or changing reusable primitives, catalogs, drift gates, or automated repair. It supplies semantic questions; the project supplies answers and mutation boundaries.
 
