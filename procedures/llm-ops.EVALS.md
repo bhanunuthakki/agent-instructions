@@ -5,10 +5,10 @@ Use this reference for new evals, judges, prompt comparisons, or cheaper-model r
 ## Match the eval to the purpose
 
 - Golden set: deterministic extraction, classification, or schema tasks with known outputs. Include adversarial and prompt-injection cases where inputs are untrusted.
-- Rubric judge: prose or judgment tasks. Score versioned facets into a validated schema; do not compare exact wording.
+- Rubric judge: prose or judgment tasks. Write one rubric per deliverable type and score versioned facets into a validated schema; weight judgment and materiality above the presence of sections, and do not compare exact wording. Fail closed on a fabricated claim, not on missing secondary context that the output discloses.
 - Outcome calibration: predictions or recommendations that reality can grade later. Keep this separate from immediate response-quality scoring.
 
-Key evals by `(purpose, prompt_version, schema_version, model, reasoning)` so each treatment is attributable. Preserve representative production shapes, including empty, long-context, malformed, and degraded-path cases.
+Key evals by `(purpose, prompt_version, schema_version, model, reasoning)` so each treatment is attributable. Preserve representative production shapes, including empty, long-context, malformed, and degraded-path cases. Before a bulk evaluation runs, the owner reviews one or two outputs from real inputs.
 
 ## Calibrate depth to exposure
 

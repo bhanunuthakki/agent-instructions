@@ -18,6 +18,8 @@ Handle **forced provider retirements** (models deprecated, shut down, or within 
 - For registered projects (`config/llm_usage_index.json`), prepare an isolated retirement diff/branch for non-incumbent fallback, adapter, and active-candidate constants (excluding retired IDs from active candidate nomination while preserving historical ledger/replay lookups).
 - Escalate any affected active incumbent or Judge pin as a P0 owner action with its cutoff date.
 
+Also propose retirement of legacy model aliases and of instructions, skills, or guards that no longer have a use. This is a proposal only; removal needs the owner's consent.
+
 Then run:
 
 ```shell
