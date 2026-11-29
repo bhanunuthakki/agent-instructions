@@ -66,7 +66,7 @@ For `/architect`, `/blast-radius`, `/interrogate`, `/no-comments`, `bugbot-triag
 
 ## Network and sensitive surfaces
 
-Keep secrets in headers or typed secret configuration, never query strings or logs. Sanitize exceptions before logging, replace credential-bearing HTTP failures with a safe public exception, and ensure telemetry also redacts retained exception context. Use `procedures/log-redaction.md` for implementation details, and invoke the matching scaffold or `harden` specialist when an affected sensitive boundary presents material risk.
+Keep secrets in headers or typed secret configuration, never query strings or logs. Sanitize exceptions before logging, replace credential-bearing HTTP failures with a safe public exception, and ensure telemetry also redacts retained exception context. Use `procedures/log-redaction.md` for implementation details.
 
 ## Commits, PRs, babysitting, and shipping
 

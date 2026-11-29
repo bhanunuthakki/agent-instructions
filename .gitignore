@@ -48,10 +48,6 @@ snippets/mcp_registry.json
 !/config/judge_registries/
 /config/judge_registries/*
 !/config/judge_registries/1.1.0.json
-!/config/harden_state_v2.schema.json
-!/config/harden_mandatory_rules.json
-!/config/harden_eval_policy.json
-!/config/harden_capability_registry.json
 !/evals/
 /evals/*
 !/evals/agent_system/
@@ -68,11 +64,6 @@ snippets/mcp_registry.json
 !/evals/frontend_quality/shadow_cases.json
 !/evals/frontend_quality/creative_cases.json
 !/evals/frontend_quality/run_creative_eval.py
-!/evals/harden/
-/evals/harden/*
-!/evals/harden/cases.jsonl
-!/evals/harden/run_capability_eval.py
-!/evals/harden/score_capability_eval.py
 # Caches inside tracked dirs
 __pycache__/
 .pytest_cache/

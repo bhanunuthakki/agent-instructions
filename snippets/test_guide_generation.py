@@ -250,25 +250,6 @@ def test_pre_commit_scans_staged_credential_renames(tmp_path: Path) -> None:
     assert "token.json" in completed.stderr
 
 
-def test_pre_commit_allows_canonical_secret_procedure(tmp_path: Path) -> None:
-    subprocess.run(["git", "init", "-q", "-b", "main"], cwd=tmp_path, check=True)
-    procedure = tmp_path / "procedures" / "scaffold-secrets.md"
-    procedure.parent.mkdir()
-    procedure.write_text("# Secret configuration procedure\n", encoding="utf-8")
-    subprocess.run(
-        ["git", "add", procedure.relative_to(tmp_path)], cwd=tmp_path, check=True
-    )
-
-    completed = subprocess.run(
-        ["sh", str(s.HOOKS_DIR / "pre-commit")],
-        cwd=tmp_path,
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-
-    assert completed.returncode == 0, completed.stderr
-
 
 def test_instruction_push_gate_fails_closed_and_runs_the_full_suite() -> None:
     pre_push = (s.HOOKS_DIR / "pre-push").read_text(encoding="utf-8")
@@ -285,7 +266,6 @@ def test_instruction_push_gate_fails_closed_and_runs_the_full_suite() -> None:
     ):
         assert failure in pre_push
     assert 'run "$python_bin" -m pytest "$instructions_home/snippets" -q' in pre_push
-    assert 'test_harden_state.py' not in pre_push  # discovery cannot omit a newly added module
 
 
 
@@ -384,20 +364,9 @@ def test_command_artifacts_share_one_canonical_source() -> None:
     codex = s.build_codex_skill_artifacts()
     for command, source in s.COMMAND_SOURCES.items():
         expected = source.read_text(encoding="utf-8", errors="replace")
-        codex_name = "harden" if command == "harden" else f"source-command-{command}"
-        if command == "harden":
-            assert claude[s.COMMANDS_DIR / "harden.md"] == s.harden_command_adapter()
-            assert (
-                codex[s.CODEX_SKILLS_DIR / codex_name / "SKILL.md"]
-                == (
-                    s.build_harden_package_artifacts(s.CODEX_SKILLS_DIR / "harden")[
-                        s.CODEX_SKILLS_DIR / "harden" / "SKILL.md"
-                    ]
-                )
-            )
-        else:
-            assert claude[s.COMMANDS_DIR / f"{command}.md"] == expected
-            assert codex[s.CODEX_SKILLS_DIR / codex_name / "SKILL.md"] == expected
+        codex_name = f"source-command-{command}"
+        assert claude[s.COMMANDS_DIR / f"{command}.md"] == expected
+        assert codex[s.CODEX_SKILLS_DIR / codex_name / "SKILL.md"] == expected
 
 
 def test_semantic_linter_rejects_reversed_canonical_direction(tmp_path: Path) -> None:
@@ -599,17 +568,6 @@ def test_skills_section_lists_every_canonical_skill() -> None:
         assert name in body
     assert str(len(present)) in body  # the count is rendered and truthful
 
-
-def test_agents_section_matches_canonical_count_and_names() -> None:
-    body = s.build_guide_sections()["agents"]
-    stems = sorted(
-        p.stem for p in s.PROCEDURES_AGENTS_DIR.glob("*.md")
-        if p.stem not in s.RETIRED_GENERATED_AGENTS
-    )
-    assert stems, "expected canonical agent files"
-    assert str(len(stems)) in body
-    for stem in stems:
-        assert stem in body
 
 
 def test_projects_section_splits_wired_from_unwired() -> None:
@@ -814,21 +772,13 @@ def test_legacy_generated_wrapper_is_refreshable(tmp_path: Path) -> None:
 # ----- Inverted graph: procedures/ is canonical; Claude artifacts are generated FROM it -----
 
 
-def test_claude_artifacts_cover_skills_command_and_fleet() -> None:
+def test_claude_artifacts_cover_skills_and_generate_no_agents() -> None:
     arts = s.build_claude_artifacts()
     for name in s.OUR_SKILLS:
         if (s.PROCEDURES_DIR / f"{name}.md").exists():
             assert s.SKILLS_DIR / name / "SKILL.md" in arts
-    if (s.PROCEDURES_DIR / "harden.md").exists():
-        assert s.COMMANDS_DIR / "harden.md" in arts
-    fleet = sorted(
-        ag
-        for ag in s.PROCEDURES_AGENTS_DIR.glob("*.md")
-        if ag.stem not in s.RETIRED_GENERATED_AGENTS
-    )
-    assert fleet, "expected fleet criteria in procedures/agents/"
-    for ag in fleet:
-        assert s.AGENTS_DIR / ag.name in arts
+    assert not any(path.parent == s.AGENTS_DIR for path in arts)
+    assert s.COMMANDS_DIR / "harden.md" not in arts
     assert all(content.strip() for content in arts.values())
 
 
@@ -920,12 +870,6 @@ def test_claude_artifacts_preserve_source_body_and_link_owners() -> None:
         src = s.PROCEDURES_DIR / f"{name}.md"
         if src.exists():
             assert _body_without_link_targets(arts[s.SKILLS_DIR / name / "SKILL.md"]) == _body_without_link_targets(src.read_text())
-    for ag in s.PROCEDURES_AGENTS_DIR.glob("*.md"):
-        if ag.stem in s.RETIRED_GENERATED_AGENTS:
-            continue
-        assert arts[s.AGENTS_DIR / ag.name] == ag.read_text(
-            encoding="utf-8", errors="replace"
-        )
     ref = s.PROCEDURES_DIR / "model-frontier.REFERENCE.md"
     if (
         ref.exists()
@@ -950,7 +894,7 @@ def test_codex_skill_artifacts_preserve_source_body_and_link_owners() -> None:
         assert s.CODEX_SKILLS_DIR / "model-frontier" / "REFERENCE.md" not in arts
 
 
-def test_antigravity_skill_artifacts_preserve_source_except_harden_and_link_targets() -> (
+def test_antigravity_skill_artifacts_preserve_source_except_link_targets() -> (
     None
 ):
     arts = s.build_antigravity_skill_artifacts()
@@ -958,12 +902,7 @@ def test_antigravity_skill_artifacts_preserve_source_except_harden_and_link_targ
         src = s.PROCEDURES_DIR / f"{name}.md"
         if src.exists():
             target = s.ANTIGRAVITY_SKILLS_DIR / name / "SKILL.md"
-            if name == "harden":
-                expected = s.build_harden_package_artifacts(
-                    s.ANTIGRAVITY_SKILLS_DIR / "harden"
-                )[target]
-            else:
-                expected = src.read_text(encoding="utf-8", errors="replace")
+            expected = src.read_text(encoding="utf-8", errors="replace")
             assert _body_without_link_targets(arts[target]) == _body_without_link_targets(expected)
     ref = s.PROCEDURES_DIR / "context-engineering.REFERENCE.md"
     if ref.exists():
@@ -1019,20 +958,12 @@ def test_frontend_quality_routes_expression_posture_through_progressive_disclosu
     procedure = (s.PROCEDURES_DIR / "frontend-quality.md").read_text(encoding="utf-8")
     creative = s.PROCEDURES_DIR / "frontend-quality.CREATIVE.md"
     mockup = (s.PROCEDURES_DIR / "mockup-review.md").read_text(encoding="utf-8")
-    scaffold = (s.PROCEDURES_DIR / "scaffold-design-system.md").read_text(
-        encoding="utf-8"
-    )
-    ux_design = (s.PROCEDURES_DIR / "agents" / "ux-design.md").read_text(
-        encoding="utf-8"
-    )
 
     assert creative.exists()
     for posture in ("`conform`", "`evolve`", "`explore`"):
         assert posture in procedure
     assert "frontend-quality.CREATIVE.md" in procedure
     assert "creative workflow" in mockup
-    assert "expression posture" in scaffold.lower()
-    assert "directed distinctiveness" in ux_design.lower()
 
     creative_text = creative.read_text(encoding="utf-8").lower()
     for contract in (
@@ -1051,14 +982,10 @@ def test_frontend_quality_routes_expression_posture_through_progressive_disclosu
 def test_frontend_primitive_contract_is_portable_and_project_owned() -> None:
     procedure = (s.PROCEDURES_DIR / "frontend-quality.md").read_text(encoding="utf-8")
     primitives_path = s.PROCEDURES_DIR / "frontend-quality.PRIMITIVES.md"
-    scaffold = (s.PROCEDURES_DIR / "scaffold-design-system.md").read_text(
-        encoding="utf-8"
-    )
 
     assert primitives_path.exists()
     primitives = primitives_path.read_text(encoding="utf-8")
     assert "frontend-quality.PRIMITIVES.md" in procedure
-    assert "frontend-quality.PRIMITIVES.md" in scaffold
     primitive_terms = primitives.lower()
     for contract in (
         "project-owned vocabulary",
@@ -1092,11 +1019,7 @@ def test_frontend_workflows_route_to_the_canonical_quality_owner() -> None:
     for relative in (
         "procedures/code-change.md",
         "procedures/code-change.FRONTEND.md",
-        "procedures/scaffold-design-system.md",
         "procedures/mockup-review.md",
-        "procedures/harden.md",
-        "procedures/agents/ux-design.md",
-        "procedures/agents/frontend-web.md",
     ):
         assert "frontend-quality" in (s.ROOT_REPO / relative).read_text(
             encoding="utf-8"
@@ -1475,41 +1398,6 @@ def test_guide_omits_retired_discovery_and_legacy_scaffold_framework(
     assert "Radix" not in sections["skills"]
 
 
-def test_scaffolds_are_profile_and_stack_detected_not_framework_templates() -> None:
-    auth = (s.PROCEDURES_DIR / "scaffold-auth.md").read_text(encoding="utf-8")
-    deploy = (s.PROCEDURES_DIR / "scaffold-deploy.md").read_text(encoding="utf-8")
-    secrets = (s.PROCEDURES_DIR / "scaffold-secrets.md").read_text(encoding="utf-8")
-    tenant = (s.PROCEDURES_DIR / "scaffold-tenant-schema.md").read_text(
-        encoding="utf-8"
-    )
-
-    assert "Do not inject a universal framework" in auth
-    assert "FastAPI" not in auth and "PostgreSQL" not in auth
-    assert "Do not emit a generic Dockerfile" in deploy
-    assert "Railway" not in deploy
-    assert "Do not blanket-ignore databases" in secrets
-    assert "*.db" not in secrets and "*.sqlite3" not in secrets
-    assert "only after `multi_tenant` is an explicit profile requirement" in tenant
-    assert "`run_id` is lineage, not a universal business key" in tenant
-
-
-def test_harden_is_self_contained_in_each_runtime_and_claude_command_stays_thin() -> (
-    None
-):
-    codex_target = s.CODEX_SKILLS_DIR / "harden" / "SKILL.md"
-    assert codex_target in s.build_codex_skill_artifacts()
-    assert s.SKILLS_DIR / "harden" / "SKILL.md" in s.build_claude_artifacts()
-    assert s.COMMANDS_DIR / "harden.md" in s.build_claude_artifacts()
-    assert s.build_claude_artifacts()[s.COMMANDS_DIR / "harden.md"] == (
-        s.harden_command_adapter()
-    )
-    for package_root, artifacts in (
-        (s.SKILLS_DIR / "harden", s.build_claude_artifacts()),
-        (s.CODEX_SKILLS_DIR / "harden", s.build_codex_skill_artifacts()),
-        (s.ANTIGRAVITY_SKILLS_DIR / "harden", s.build_antigravity_skill_artifacts()),
-    ):
-        expected = s.build_harden_package_artifacts(package_root)
-        assert expected.items() <= artifacts.items()
 
 
 def test_llm_ops_details_are_progressively_disclosed() -> None:
@@ -1576,10 +1464,10 @@ def test_generated_claude_files_use_lf_newlines() -> None:
     targets = list(s.SKILLS_DIR.glob("*/SKILL.md")) + list(s.AGENTS_DIR.glob("*.md"))
     targets += list(s.CODEX_SKILLS_DIR.glob("*/SKILL.md"))
     targets += list(s.ANTIGRAVITY_SKILLS_DIR.glob("*/SKILL.md"))
-    # files the generator writes: the /harden command + the docs whose tables it regenerates
+    # the docs whose tables the generator regenerates
     targets += [
         p
-        for p in (s.COMMANDS_DIR / "harden.md", s.GEMINI_MD, s.GUIDE_PATH)
+        for p in (s.GEMINI_MD, s.GUIDE_PATH)
         if p.exists()
     ]
     assert targets, "expected generated Claude artifacts on disk"

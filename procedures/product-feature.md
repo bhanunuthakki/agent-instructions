@@ -27,6 +27,6 @@ Prefer a derived projection over unnecessary persistence and a coherent behavior
 
 - Product feature owns the feature outcome, behavior boundary, non-goals, and acceptance contract. Identify affected action authorities; do not redefine their approval rules.
 - `frontend-quality` owns task hierarchy, composition, and rendered UX evidence.
-- `data-foundation` owns durable truth and lifecycle; `code-change` owns implementation. When the task requires formal architecture or test-sufficiency review, route those checks through the applicable `harden --audit architecture-reviewer` or `harden --audit qa-test-strategy` rubric rather than treating rubric names as sibling skills.
+- `data-foundation` owns durable truth and lifecycle; `code-change` owns implementation.
 
 Carry these decisions into implementation through the shared task record. Additional procedures contribute their constraints and evidence; the global collaboration and completion contracts govern questions and delivery.

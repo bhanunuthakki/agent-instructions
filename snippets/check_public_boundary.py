@@ -26,8 +26,6 @@ FORBIDDEN_FILENAMES = frozenset(
         "per_case_outputs.jsonl",
     }
 )
-PUBLIC_CAPABILITY_REGISTRY = "config/harden_capability_registry.json"
-PUBLIC_EVAL_POLICY = "config/harden_eval_policy.json"
 FORBIDDEN_TEXT = ("/Users/", "/home/", "C:\\Users\\")
 PERSONAL_EMAIL = re.compile(
     r"\b(?:bhanu|nuthakki)[^@\s]*@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b", re.IGNORECASE
@@ -81,28 +79,6 @@ def violations(repo: Path) -> list[str]:
             or path.suffix.lower() in UNSCANNABLE_PRIVATE_SUFFIXES
         ):
             found.append(relative)
-            continue
-        if relative == PUBLIC_CAPABILITY_REGISTRY:
-            try:
-                registry = json.loads(path.read_text(encoding="utf-8"))
-            except (json.JSONDecodeError, OSError):
-                found.append(relative)
-                continue
-            if registry.get("qualifications") != []:
-                found.append(relative)
-            continue
-        if relative == PUBLIC_EVAL_POLICY:
-            try:
-                policy = json.loads(path.read_text(encoding="utf-8"))
-            except (json.JSONDecodeError, OSError):
-                found.append(relative)
-                continue
-            if (
-                policy.get("ratified") is not False
-                or policy.get("ratified_at") is not None
-                or policy.get("ratifier") is not None
-            ):
-                found.append(relative)
             continue
         if relative == "snippets/check_public_boundary.py":
             continue

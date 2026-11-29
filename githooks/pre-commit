@@ -16,7 +16,6 @@ fi
 # 1. Block credential FILES from being committed (added/copied/modified), excluding *.example/*.sample/*.template.
 cred_files=$(git diff --cached --name-only --diff-filter=ACMR \
   | grep -iE '(^|/)(\.env|credentials.*\.json|token.*\.json|.*secret.*|.*\.(pem|key|p12|pfx|keystore))$' \
-  | grep -ivE '^procedures/scaffold-secrets\.md$' \
   | grep -ivE '\.(example|sample|template)(\.|$)|\.env\.(example|sample|template)' \
   || true)
 if [ -n "$cred_files" ]; then

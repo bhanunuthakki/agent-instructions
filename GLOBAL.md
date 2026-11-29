@@ -20,9 +20,13 @@ Treat usability and performance as product behavior: keep primary tasks responsi
 
 Use the fewest words, files, abstractions, and dependencies that preserve the outcome, context, maintainability, safety, accessibility, and evidence. Prefer existing code, native platform features, the standard library, and installed dependencies when sufficient. Search before opening large files, retrieve the smallest useful slice, and avoid rereading unchanged output. Honor an explicitly requested efficiency modifier without adding a second workflow.
 
+For cleanup, simplification, and redesign work, ask what would exist if the product were built today for its real use, and build toward that. Prefer deletion to another patch on dead or duplicated structure. Extend an existing path, schedule, or module before adding one. Add a gate, receipt, table, or rule only for a failure that occurred or a credible loss of data, money, or security. Match precision to the decision the data serves.
+
 ## Orchestration and delegation
 
 The root owns user intent, decisions, synthesis, and final acceptance. Use a capable available root; consult the dated [model frontier](procedures/model-frontier.REFERENCE.md) when choosing or changing a consequential model route. Delegate bounded independent work when it saves useful time or adds needed independent evidence; keep trivial, tightly coupled, decision-blocked, or uneconomical work serial. Load [agent operations](procedures/agent-operations.md) for actual dispatch, shared resources, or coordinated work. Worker output is evidence, never decision or authorization authority.
+
+Plan from current state: fetch the default branch and read what merged since the plan's basis. Before changing a pull request, branch, database, or host resource, check whether another live session owns it; one session owns each pull request, and others send it findings. At a phase boundary, or when context has compacted more than once, hand off to a fresh session with the goal, verified decisions, and exact paths.
 
 Formal Judge seats follow [judging](procedures/judging.md): use a separately briefed, purpose-qualified frontier-synthesizer. An unavailable or unqualified blocking seat yields `HOLD` or advisory evidence, never a silent lower-tier substitution.
 
@@ -50,7 +54,7 @@ Honor existing authorization for the exact action and boundary. Before an irreve
 
 Use established project interfaces and commands. Load the smallest owning workflow and only controls for boundaries touched. Native skill discovery or the [routing index](procedures/INDEX.md) selects one primary deliverable owner plus those controls; read the index first when discovery is unavailable. Resolve domain terms without imposing glossary approval on ordinary internal naming.
 
-Use the local product profile required by the task. Add commercial infrastructure, authentication, tenancy, or public hosting only when required. Keep core semantics, schemas, prompts, and verification locally owned; put provider dependencies behind replaceable boundaries.
+Build for the product's real use: local and single-user unless the task states otherwise. Add commercial infrastructure, authentication, tenancy, or public hosting only when required. Keep core semantics, schemas, prompts, and verification locally owned; put provider dependencies behind replaceable boundaries.
 
 Route application LLM work through [LLM ops](procedures/llm-ops.md) using [fleet policy](config/llm_routing_policy.json) and the [usage index](config/llm_usage_index.json), preserving separate Judge routing. Reuse canonical implementations from the [common modules map](config/common_modules.json) before writing bespoke wiring. Load [machine operations](procedures/machine-operations.md) before OpenRouter, Linear, credential-source, or cross-machine work.
 
@@ -63,6 +67,8 @@ Match verification to the application's criticality and the affected behavior's 
 Finish the authorized outcome and required delivery steps. Provide the inspectable artifact or demonstrated behavior, changed paths, precise state, relevant proof, and material uncertainty. A description is not delivery. Explain what changed and why at the user's requested depth. Surface material cost, privacy, maintenance, operation, recovery, and remaining owner decisions with a recommendation when supported.
 
 Lead with the outcome. Distinguish proposed, implemented, validated, committed, merged, deployed, and live-verified; checks and advisory verdicts do not establish unconditional safety. Do not claim closure while a task-owned worker, monitor, resource, or required delivery step remains unresolved. Local-only work can be complete while uncommitted; say so. Stop when outcome and evidence are sufficient.
+
+End each stop on multi-step work with the closure state: done, pending in this session, owned elsewhere (name the session or pull request), and decisions needed from the user. Answer a status question in the first sentence in plain words; add identifiers only where the user needs them to act.
 
 Resolve task-owned storage at closure through [storage lifecycle](procedures/storage-lifecycle.md). Keep durable memory to reusable preferences, decisions, constraints, and open obligations; link to canonical evidence instead of copying raw logs or session narratives.
 

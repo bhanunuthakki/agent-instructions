@@ -24,7 +24,7 @@ safety boundaries, and progressive execution procedures.
 - **Deterministic verification first**: Code changes require deterministic proof, strong
   type bounds, regression tests, and repository-appropriate verification before completion.
 - **Progressive procedures (`procedures/`)**: Reusable workflows for code changes, evidence
-  governance (J0–J3 evaluation tiers), prompt engineering, and hardening audits.
+  governance (J0–J3 evaluation tiers), and prompt engineering.
 
 ## Layout
 
@@ -69,7 +69,7 @@ required procedure.
 ## Private operational state
 
 This public repository contains governance policy templates, schemas, rubrics, and synthetic tests.
-The tracked hardening evaluation policy is always unratified. Live Judge ledgers, policy
+Live Judge ledgers, policy
 ratification, qualification receipts, and raw capability-evaluation outputs live under the ignored
 `.private-state/` directory. Set `AGENT_INSTRUCTIONS_PRIVATE_STATE_ROOT` to an absolute path to keep
 that state elsewhere.

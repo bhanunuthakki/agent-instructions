@@ -11,7 +11,7 @@ For every git repo, point core.hooksPath at the shared githooks dir so the crede
 (pre-commit) and repository-owned validation composition (pre-push) fire for both CLIs.
 
 The procedures/ graph runs procedures -> runtime-native artifacts (see CANONICAL note below):
-regenerate the Claude skills / the /harden command / the agent fleet, Codex skills, and Antigravity
+regenerate the Claude skills and commands, Codex skills, and Antigravity
 skills FROM the canonical procedures/, keep GEMINI.md's routing marker compact, and regenerate the
 inventory tables inside AGENTS_GUIDE.md's
 <!-- BEGIN/END --> markers so the human map can never silently drift from the filesystem.
@@ -57,7 +57,7 @@ PRIVATE_STATE_ROOT = configured_path(
 )
 
 # CANONICAL DIRECTION: procedures/ is the hand-authored SOURCE OF TRUTH. This script GENERATES the
-# Claude and Codex skills, the /harden command, and the agent fleet FROM procedures/ — body-preserving
+# Claude and Codex skills and commands FROM procedures/ — body-preserving
 # copies with packaged references retained and cross-skill links relocated, so the round-trip is lossless. Gemini, Cursor,
 # and local models can read procedures/ directly. Edit procedures/<name>.md — NEVER a generated
 # ~/.claude/* or ~/.agents/* copy (it is overwritten).
@@ -78,10 +78,8 @@ CLAUDE_GLOBAL_RULES = CLAUDE_ROOT / "CLAUDE.md"
 GEMINI_CONFIG_ROOT = configured_path("GEMINI_CONFIG_HOME", USER_HOME / ".gemini")
 GEMINI_GLOBAL_RULES = GEMINI_CONFIG_ROOT / "GEMINI.md"
 ANTIGRAVITY_SKILLS_DIR = ROOT_REPO / "antigravity" / "skills"
-DIRECT_HARDEN_PACKAGE_DIR = ROOT_REPO / "runtime" / "harden"
 ANTIGRAVITY_SKILLS_CONFIG = GEMINI_CONFIG_ROOT / "config" / "skills.json"
 PROCEDURES_DIR = ROOT_REPO / "procedures"
-PROCEDURES_AGENTS_DIR = PROCEDURES_DIR / "agents"
 GLOBAL_MD = ROOT_REPO / "GLOBAL.md"
 AGENTS_MD = ROOT_REPO / "AGENTS.md"
 GEMINI_MD = ROOT_REPO / "GEMINI.md"
@@ -113,41 +111,63 @@ OUR_SKILLS = [
     "explain-change",
     "linear-pr-sync",
     "linear-pipeline-hygiene",
-    "scaffold-auth",
-    "scaffold-tenant-schema",
-    "scaffold-design-system",
-    "scaffold-secrets",
-    "scaffold-deploy",
     "tool-selector",
     "verification-engineering",
 ]
-CODEX_ONLY_SKILLS = ["harden"]
+CODEX_ONLY_SKILLS: list[str] = []
 # Exact, managed generated artifacts that are no longer globally discoverable. This is
 # deliberately a name allowlist: synchronization may prune only these SKILL.md files,
 # never an arbitrary user skill or a directory tree.
 RETIRED_GENERATED_SKILLS = frozenset(
-    {"design-conformance-audit", "gemini-instruction-artifact-sync"}
+    {
+        "design-conformance-audit",
+        "gemini-instruction-artifact-sync",
+        "harden",
+        "scaffold-auth",
+        "scaffold-deploy",
+        "scaffold-design-system",
+        "scaffold-secrets",
+        "scaffold-tenant-schema",
+    }
 )
 RETIRED_PROCEDURE_NAMES = frozenset({"design-conformance-audit.md"})
 RETIRED_GENERATED_AGENTS = frozenset(
     {
         "RETIRED",
         "api-mcp-ingestor",
+        "api-surface-designer",
+        "architecture-reviewer",
         "backend-multitenancy",
         "content-marketing",
         "customer-support",
         "data-engineer",
+        "data-foundation",
         "docs-devex",
+        "docs-support-readiness",
+        "finops-pricing",
+        "frontend-web",
+        "idea-evaluator",
         "infra-devops",
         "infra-sre",
+        "legal-compliance",
+        "llm-evals-orchestrator",
         "notifications-email",
+        "operations-readiness",
+        "payments",
+        "product-analytics",
         "product-analytics-growth",
+        "product-feature",
+        "qa-test-strategy",
+        "sec-appsec",
+        "sec-authz",
+        "sec-llm",
         "sec-tenant-isolation",
+        "tenant-boundaries",
         "tool-selector",
+        "ux-design",
     }
 )
 COMMAND_SOURCES = {
-    "harden": PROCEDURES_DIR / "harden.md",
     "refresh-frontier": PROCEDURES_DIR / "source-command-refresh-frontier.md",
     "sync-agent-stubs": PROCEDURES_DIR / "source-command-sync-agent-stubs.md",
 }
@@ -192,33 +212,6 @@ PORTABILITY_RUNTIME_DIRS = frozenset(
     }
 )
 
-HARDEN_PACKAGE_CONFIGS = (
-    "harden_state_v2.schema.json",
-    "harden_mandatory_rules.json",
-    "harden_eval_policy.json",
-    "harden_capability_registry.json",
-)
-HARDEN_ACTIVE_RUBRICS = (
-    "idea-evaluator",
-    "product-feature",
-    "architecture-reviewer",
-    "data-foundation",
-    "qa-test-strategy",
-    "ux-design",
-    "frontend-web",
-    "llm-evals-orchestrator",
-    "sec-appsec",
-    "sec-authz",
-    "sec-llm",
-    "api-surface-designer",
-    "legal-compliance",
-    "operations-readiness",
-    "tenant-boundaries",
-    "product-analytics",
-    "docs-support-readiness",
-    "finops-pricing",
-    "payments",
-)
 
 # Temporary reconciliation/worktree directories are not projects. Explicitly archived
 # prototypes stay in the workspace backup but do not receive active-project wrappers or
@@ -397,111 +390,8 @@ def first_sentence(desc: str, cap: int = 150) -> str:
     return desc
 
 
-def build_harden_package_artifacts(package_root: Path) -> dict[Path, str]:
-    """Build one self-contained hardening package from tracked canonical sources."""
-    out: dict[Path, str] = {}
-    source = PROCEDURES_DIR / "harden.md"
-    if source.is_file():
-        skill = source.read_text(encoding="utf-8", errors="replace")
-        skill = skill.replace("`procedures/agents/`", "`rubrics/`")
-        skill = skill.replace("snippets/harden_state.py", "runtime/harden_state.py")
-        skill = skill.replace(
-            "--instructions-root <agent-instructions>",
-            "--package-root <package-root>",
-        )
-        out[package_root / "SKILL.md"] = skill
-    runtime = ROOT_REPO / "snippets" / "harden_state.py"
-    if runtime.is_file():
-        out[package_root / "runtime" / "harden_state.py"] = runtime.read_text(
-            encoding="utf-8", errors="replace"
-        )
-    for name in HARDEN_ACTIVE_RUBRICS:
-        rubric = PROCEDURES_AGENTS_DIR / f"{name}.md"
-        if rubric.is_file():
-            out[package_root / "rubrics" / f"{name}.md"] = rubric.read_text(
-                encoding="utf-8", errors="replace"
-            )
-    private_config_names = {
-        "harden_capability_registry.json",
-        "harden_eval_policy.json",
-    }
-    config_sources = {
-        name: (
-            PRIVATE_STATE_ROOT / "config" / name
-            if (PRIVATE_STATE_ROOT / "config" / name).is_file()
-            else ROOT_REPO / "config" / name
-        )
-        for name in private_config_names
-    }
-    registry_source = config_sources["harden_capability_registry.json"]
-    for name in HARDEN_PACKAGE_CONFIGS:
-        config = config_sources.get(name, ROOT_REPO / "config" / name)
-        if config.is_file():
-            out[package_root / "config" / name] = config.read_text(
-                encoding="utf-8", errors="replace"
-            )
-    cases = ROOT_REPO / "evals" / "harden" / "cases.jsonl"
-    if cases.is_file():
-        out[package_root / "evals" / "cases.jsonl"] = cases.read_text(
-            encoding="utf-8", errors="replace"
-        )
-
-    registry_path = registry_source
-    if registry_path.is_file():
-        registry = json.loads(registry_path.read_text(encoding="utf-8"))
-        governance_root = PRIVATE_STATE_ROOT / "governance"
-        for entry in registry.get("qualifications", []):
-            receipt_id = entry.get("receipt_id") if isinstance(entry, dict) else None
-            if not isinstance(receipt_id, str) or not receipt_id:
-                raise RuntimeError(
-                    "harden capability registry contains an invalid receipt entry"
-                )
-            receipt = (
-                governance_root
-                / "harden_capability_receipts"
-                / f"{receipt_id}.json"
-            )
-            raw_outputs = (
-                governance_root
-                / "harden_capability_evidence"
-                / receipt_id
-                / "per_case_outputs.jsonl"
-            )
-            score = raw_outputs.with_name("score.json")
-            for source_path, target in (
-                (receipt, package_root / "receipts" / f"{receipt_id}.json"),
-                (
-                    raw_outputs,
-                    package_root
-                    / "evidence"
-                    / receipt_id
-                    / "per_case_outputs.jsonl",
-                ),
-                (score, package_root / "evidence" / receipt_id / "score.json"),
-            ):
-                if not source_path.is_file():
-                    raise RuntimeError(
-                        "registered harden capability dependency is missing: "
-                        f"{source_path}"
-                    )
-                out[target] = source_path.read_text(
-                    encoding="utf-8", errors="replace"
-                )
-    return out
 
 
-def harden_command_adapter() -> str:
-    """Keep Claude's command thin; the package owns the executable workflow."""
-    return (
-        "---\n"
-        "description: Run profile-aware, evidence-backed product hardening\n"
-        "---\n\n"
-        "Load the generated `harden` skill package completely, starting with "
-        "`../skills/harden/SKILL.md`. Run its deterministic preflight from "
-        "`../skills/harden/runtime/harden_state.py` before dispatching any audit worker. "
-        "Treat the package as generated; edit canonical `procedures/`, `config/`, "
-        "`evals/harden/`, or `snippets/harden_state.py` instead.\n"
-    )
 
 
 def skill_source_text(source: Path, skill_name: str) -> str:
@@ -538,19 +428,9 @@ def build_claude_artifacts() -> dict[Path, str]:
     # Commands: one canonical source per command, shared byte-for-byte with Codex.
     for command, source in COMMAND_SOURCES.items():
         if source.exists():
-            out[COMMANDS_DIR / f"{command}.md"] = (
-                harden_command_adapter()
-                if command == "harden"
-                else source.read_text(encoding="utf-8", errors="replace")
+            out[COMMANDS_DIR / f"{command}.md"] = source.read_text(
+                encoding="utf-8", errors="replace"
             )
-
-    # Agent fleet: procedures/agents/<expert>.md -> agents/<expert>.md
-    if PROCEDURES_AGENTS_DIR.exists():
-        for ag in sorted(PROCEDURES_AGENTS_DIR.glob("*.md")):
-            if ag.stem in RETIRED_GENERATED_AGENTS:
-                continue
-            out[AGENTS_DIR / ag.name] = ag.read_text(encoding="utf-8", errors="replace")
-    out.update(build_harden_package_artifacts(SKILLS_DIR / "harden"))
     return out
 
 
@@ -568,11 +448,9 @@ def build_codex_skill_artifacts() -> dict[Path, str]:
     for command, source in COMMAND_SOURCES.items():
         if not source.exists():
             continue
-        skill_name = "harden" if command == "harden" else f"source-command-{command}"
-        out[CODEX_SKILLS_DIR / skill_name / "SKILL.md"] = source.read_text(
+        out[CODEX_SKILLS_DIR / f"source-command-{command}" / "SKILL.md"] = source.read_text(
             encoding="utf-8", errors="replace"
         )
-    out.update(build_harden_package_artifacts(CODEX_SKILLS_DIR / "harden"))
     return out
 
 
@@ -587,7 +465,6 @@ def build_antigravity_skill_artifacts() -> dict[Path, str]:
         for sibling in sorted(PROCEDURES_DIR.glob(f"{name}.*.md")):
             content = skill_source_text(sibling, name)
             out[ANTIGRAVITY_SKILLS_DIR / name / sibling.name] = content
-    out.update(build_harden_package_artifacts(ANTIGRAVITY_SKILLS_DIR / "harden"))
     return out
 
 
@@ -825,33 +702,8 @@ def materialize_antigravity_skill_artifacts(dry: bool) -> list[str]:
     )
 
 
-def materialize_direct_harden_package(dry: bool) -> list[str]:
-    """Write the tracked Gemini/direct package from the same canonical graph."""
-    actions: list[str] = []
-    for path, content in build_harden_package_artifacts(
-        DIRECT_HARDEN_PACKAGE_DIR
-    ).items():
-        data = content.encode("utf-8")
-        existing = path.read_bytes() if path.exists() else None
-        if existing == data:
-            continue
-        actions.append(("write " if existing is None else "update ") + str(path))
-        if not dry:
-            path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_bytes(data)
-    return actions
 
 
-def detect_direct_harden_package_drift() -> list[str]:
-    drift: list[str] = []
-    for path, expected in build_harden_package_artifacts(
-        DIRECT_HARDEN_PACKAGE_DIR
-    ).items():
-        if not path.is_file() or path.read_bytes() != expected.encode("utf-8"):
-            drift.append(
-                f"{path}: hardening package drift — run sync to regenerate"
-            )
-    return drift
 
 
 def retired_skill_artifact_paths(runtime: str) -> tuple[Path, ...]:
@@ -962,7 +814,7 @@ def _norm(s: str) -> str:
 
 def detect_artifact_drift() -> list[str]:
     """A generated Claude artifact was hand-edited away from its procedures/ source, is missing, or is
-    an orphan (an agent with no procedures/ source). Edit the procedure, not the generated copy."""
+    an orphan (a generated agent that is no longer produced). Edit the procedure, not the generated copy."""
     arts = build_claude_artifacts()
     drift: list[str] = []
     for path, expected in arts.items():
@@ -983,8 +835,8 @@ def detect_artifact_drift() -> list[str]:
         for p in sorted(AGENTS_DIR.glob("*.md")):
             if p not in arts:
                 drift.append(
-                    f"{rel_claude(p)}: ORPHAN (no procedures/agents/ source) — "
-                    f"add the procedure or delete the agent"
+                    f"{rel_claude(p)}: ORPHAN (agents are no longer generated) — "
+                    f"delete the agent"
                 )
     return (
         drift
@@ -1127,9 +979,7 @@ def detect_command_orphans(
     commands_dir: Path = COMMANDS_DIR, codex_skills_dir: Path = CODEX_SKILLS_DIR
 ) -> list[str]:
     expected_commands = {f"{name}.md" for name in COMMAND_SOURCES}
-    expected_codex = {
-        f"source-command-{name}" for name in COMMAND_SOURCES if name != "harden"
-    }
+    expected_codex = {f"source-command-{name}" for name in COMMAND_SOURCES}
     findings: list[str] = []
     if commands_dir.exists():
         for path in sorted(commands_dir.glob("*.md")):
@@ -1359,8 +1209,7 @@ def detect_gemini_drift() -> list[str]:
 
 def build_guide_sections() -> dict[str, str]:
     """Pure: the inventory tables AGENTS_GUIDE.md should hold, derived ENTIRELY from the filesystem
-    (skills + the /harden command from the canonical procedures/, the agent fleet from
-    procedures/agents/, projects from scratch). Because the counts + names are computed here, the
+    (skills and commands from the canonical procedures/, projects from scratch). Because the counts + names are computed here, the
     human map can never silently fall out of step with what is actually on disk."""
     skill_rows: list[tuple[str, str]] = []
     for name in sorted(OUR_SKILLS):
@@ -1372,9 +1221,8 @@ def build_guide_sections() -> dict[str, str]:
         )
         skill_rows.append((f"**{name}**", first_sentence(desc)))
     skills = (
-        f"**{len(skill_rows)} shared skills** — say the trigger, the agent runs the procedure. "
-        f"Codex also exposes `harden` as a native skill; Claude exposes the same procedure as "
-        f"`/harden`.\n\n" + _md_table(("Skill", "What it does"), skill_rows)
+        f"**{len(skill_rows)} shared skills** — say the trigger, the agent runs the procedure."
+        f"\n\n" + _md_table(("Skill", "What it does"), skill_rows)
     )
 
     cmd_rows: list[tuple[str, str]] = []
@@ -1387,45 +1235,17 @@ def build_guide_sections() -> dict[str, str]:
         ("Command", "What it does"), cmd_rows
     )
 
-    agent_rows: list[tuple[str, str]] = []
-    for md in (
-        sorted(PROCEDURES_AGENTS_DIR.glob("*.md"))
-        if PROCEDURES_AGENTS_DIR.exists()
-        else []
-    ):
-        if md.stem in RETIRED_GENERATED_AGENTS:
-            continue
-        desc = parse_frontmatter(md.read_text(encoding="utf-8", errors="replace")).get(
-            "description", ""
-        )
-        agent_rows.append((f"`{md.stem}`", first_sentence(desc)))
-    agents = (
-        f"**{len(agent_rows)} audit agents** — criteria canonical in `procedures/agents/`, generated "
-        f"into `~/.claude/agents/` for Claude's `/harden` dispatch. Profile and capability "
-        f"applicability keep personal tools local-first without weakening commercial gates.\n\n"
-        + _md_table(("Agent", "Audits"), agent_rows)
-    )
+    agents = "No generated audit agents. Use the runtime's general-purpose worker through `agent-operations`."
 
     proc_files = (
         sorted(p.name for p in PROCEDURES_DIR.glob("*.md") if p.name not in RETIRED_PROCEDURE_NAMES)
         if PROCEDURES_DIR.exists()
         else []
     )
-    agent_files = (
-        sorted(
-            p.name
-            for p in PROCEDURES_AGENTS_DIR.glob("*.md")
-            if p.stem not in RETIRED_GENERATED_AGENTS
-        )
-        if PROCEDURES_AGENTS_DIR.exists()
-        else []
-    )
     procedures = (
-        f"**{len(proc_files)} files** in `procedures/` (+ **{len(agent_files)} fleet criteria** "
-        f"in `procedures/agents/`) — the **canonical, tool-neutral source**. "
-        f"`sync_agent_stubs.py` generates {len(OUR_SKILLS)} shared Claude and Codex skills, "
-        f"Codex's `harden` skill, Claude's `/harden` command, and the agent fleet FROM these, "
-        f"so every runtime reads the same "
+        f"**{len(proc_files)} files** in `procedures/` — the **canonical, tool-neutral source**. "
+        f"`sync_agent_stubs.py` generates {len(OUR_SKILLS)} shared Claude, Codex, and Antigravity "
+        f"skills FROM these, so every runtime reads the same "
         f"markdown Claude runs:\n\n" + ", ".join(f"`{f}`" for f in proc_files)
     )
 
@@ -1718,7 +1538,7 @@ def main() -> None:
     claude_actions = materialize_claude_artifacts(readonly)
     if claude_actions:
         print(
-            "[claude artifacts — generated from procedures/ (skills · /harden · agent fleet)]"
+            "[claude artifacts — generated from procedures/ (skills · commands)]"
         )
         for a in claude_actions:
             print(f"  - {a}")
@@ -1740,14 +1560,6 @@ def main() -> None:
             print(f"  - {action}")
     if readonly:
         drift += detect_antigravity_skill_drift()
-
-    direct_harden_actions = materialize_direct_harden_package(readonly)
-    if direct_harden_actions:
-        print("[Gemini/direct hardening package — generated from canonical sources]")
-        for action in direct_harden_actions:
-            print(f"  - {action}")
-    if readonly:
-        drift += detect_direct_harden_package_drift()
 
     if machine_inventory:
         guide_actions = materialize_guide(readonly)
@@ -1803,7 +1615,6 @@ def main() -> None:
     drift += detect_global_reference_drift({
         **build_claude_artifacts(), **build_codex_skill_artifacts(),
         **build_antigravity_skill_artifacts(),
-        **build_harden_package_artifacts(DIRECT_HARDEN_PACKAGE_DIR),
     })
     drift += detect_hook_capability_drift()
     drift += detect_command_orphans()
