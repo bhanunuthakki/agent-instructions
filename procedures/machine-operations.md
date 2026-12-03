@@ -17,7 +17,7 @@ For a user-requested Linear operation on this Mac, use `LINEAR_API_KEY` from `/A
 
 ## Gemini API on this Mac
 
-For a Gemini Developer API operation on this Mac, resolve `GEMINI_API_KEY` from the active project's `.env` first, falling back to `/Applications/agent-instructions/.env` when the active project has no narrower credential. Load only that variable at runtime; never print it, copy it into a repository, or commit it. Credential availability does not authorize calls or spend beyond the task's budget and purpose contract. If neither configured source provides a valid key, report the configuration blocker without searching unrelated files.
+For a Gemini Developer API operation on this Mac, resolve `GEMINI_API_KEY` from the active project's `.env` first, falling back to `/Applications/agent-instructions/.env` when the active project has no narrower credential. Load only that variable at runtime; never print it, copy it into a repository, or commit it. Credential availability does not authorize calls or spend beyond the task's budget and purpose contract. If neither configured source provides a valid key, report the configuration blocker without searching unrelated files. When delegating to Antigravity or Gemini as a subagent (for example, from Claude Code), use the subscription-backed Antigravity CLI (`agy -p`) rather than metered AI Studio / Gemini Developer API (`GEMINI_API_KEY`), matching `claude -p` over `ANTHROPIC_API_KEY`; reserve `GEMINI_API_KEY` for explicit Gemini Developer API application adapters and approved metered runs.
 
 ## Host and scheduler resolution
 
