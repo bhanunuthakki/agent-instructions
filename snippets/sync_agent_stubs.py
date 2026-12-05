@@ -107,6 +107,7 @@ OUR_SKILLS = [
     "macro-research",
     "mockup-review",
     "product-feature",
+    "socratic-tutor",
     "log-redaction",
     "explain-change",
     "linear-pr-sync",
@@ -1078,6 +1079,46 @@ def semantic_documents() -> list[Path]:
     return [path for path in docs if path.exists()]
 
 
+def detect_frontier_cliff_drift(
+    frontier: Path | None = None,
+    *,
+    today: date | None = None,
+    require_current: bool = True,
+) -> list[str]:
+    """Check Next review and structured pricing/deprecation cliff dates in model-frontier."""
+    target = frontier if frontier is not None else PROCEDURES_DIR / "model-frontier.REFERENCE.md"
+    if not target.exists():
+        return []
+    current_day = today if today is not None else date.today()
+    text = target.read_text(encoding="utf-8", errors="replace")
+    findings: list[str] = []
+    match = re.search(r"Next review:\s*(\d{4}-\d{2}-\d{2})", text)
+    if not match:
+        findings.append(f"{target}: missing machine-checkable Next review date")
+    elif require_current and date.fromisoformat(match.group(1)) < current_day:
+        findings.append(f"{target}: model frontier review is expired ({match.group(1)})")
+
+    if require_current:
+        for line_no, line in enumerate(text.splitlines(), 1):
+            if line.startswith("| `"):
+                for m in re.finditer(r"\b(?:thru|through|until)\s+(\d{4}-\d{2}-\d{2})\b", line, re.IGNORECASE):
+                    cliff = date.fromisoformat(m.group(1))
+                    if cliff < current_day:
+                        model = line.split("|", 2)[1].strip().strip("`")
+                        findings.append(
+                            f"{target}:{line_no}: model frontier cliff expired for {model} ({m.group(0)})"
+                        )
+            for m in re.finditer(r"<!--\s*(?:cliff|review-by)\s*:\s*(\d{4}-\d{2}-\d{2})([^>]*)-->", line, re.IGNORECASE):
+                cliff = date.fromisoformat(m.group(1))
+                if cliff <= current_day:
+                    note = m.group(2).strip()
+                    suffix = f" ({note})" if note else ""
+                    findings.append(
+                        f"{target}:{line_no}: model frontier cliff expired on {m.group(1)}{suffix}"
+                    )
+    return findings
+
+
 def detect_semantic_drift(
     docs: list[Path] | None = None, *, root_doc: Path = GLOBAL_MD,
     require_current_frontier: bool = False,
@@ -1148,14 +1189,7 @@ def detect_semantic_drift(
             if not resolved.exists():
                 findings.append(f"{path}: missing backticked procedure target {target!r}")
 
-    frontier = PROCEDURES_DIR / "model-frontier.REFERENCE.md"
-    if frontier.exists():
-        text = frontier.read_text(encoding="utf-8", errors="replace")
-        match = re.search(r"Next review:\s*(\d{4}-\d{2}-\d{2})", text)
-        if not match:
-            findings.append(f"{frontier}: missing machine-checkable Next review date")
-        elif require_current_frontier and date.fromisoformat(match.group(1)) < date.today():
-            findings.append(f"{frontier}: model frontier review is expired")
+    findings.extend(detect_frontier_cliff_drift(require_current=require_current_frontier))
     return findings
 
 
@@ -1638,7 +1672,7 @@ def main() -> None:
         print("\nno content drift detected.")
     freshness = detect_semantic_drift(docs=[], require_current_frontier=True)
     for warning in freshness:
-        if "review is expired" in warning:
+        if "review is expired" in warning or "cliff expired" in warning:
             if "--require-current-frontier" in sys.argv:
                 drift.append(warning)
                 print(f"  ! {warning}")

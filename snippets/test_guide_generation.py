@@ -488,8 +488,8 @@ def test_model_frontier_prices_match_blended_cost_and_sort_order() -> None:
         "claude-haiku-5-5": (0.10, 0.50),
         "gpt-6-luna": (0.10, 0.50),
         "gemini-4-hydrogen": (1.50, 7.50),
-        "gemini-4-carbon": (2.00, 10.00),
-        "gemini-4-argon": (2.00, 10.00),
+        "gemini-4-carbon": (4.00, 20.00),
+        "gemini-4-argon": (4.00, 20.00),
         "gemini-4-neon": (3.00, 15.00),
         "claude-fable-5-1": (10.00, 50.00),
         "claude-sonnet-5-5": (2.00, 10.00),
@@ -512,6 +512,27 @@ def test_model_frontier_prices_match_blended_cost_and_sort_order() -> None:
         assert blended == expected_blended
         blended_values.append(blended)
     assert blended_values == sorted(blended_values)
+
+
+def test_detect_frontier_cliff_drift_flags_expired_row_and_marker(tmp_path: Path) -> None:
+    frontier = tmp_path / "model-frontier.REFERENCE.md"
+    frontier.write_text(
+        "**Last refreshed: 2026-11-25. Next review: 2026-12-25.**\n"
+        "| `model-a` | Google | 2.00 | 10.00 | 3.14 | 1M | intro price thru 2026-11-30 | 2026-11-25 | src |\n"
+        "| `model-b` | Google | 3.00 | 15.00 | 4.71 | 1M | intro price through 2026-12-10 | 2026-11-25 | src |\n"
+        "<!-- cliff: 2026-12-01 model-a standard pricing -->\n"
+        "<!-- review-by: 2026-12-20 check model-b -->\n",
+        encoding="utf-8",
+    )
+    findings = s.detect_frontier_cliff_drift(frontier, today=date(2026, 12, 3))
+    assert len(findings) == 2
+    assert any("model-a" in f and "thru 2026-11-30" in f for f in findings)
+    assert any("2026-12-01" in f and "standard pricing" in f for f in findings)
+    assert not s.detect_frontier_cliff_drift(frontier, today=date(2026, 11, 29))
+
+
+def test_live_model_frontier_has_no_expired_cliffs() -> None:
+    assert s.detect_frontier_cliff_drift() == []
 
 
 def test_unmanaged_command_artifacts_are_orphans(tmp_path: Path) -> None:

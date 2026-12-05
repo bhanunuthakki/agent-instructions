@@ -16,6 +16,7 @@ Compose workflows semantically, not by concatenating every instruction from ever
 |---|---|
 | Implement, fix, refactor, or review code (`/architect`, `/blast-radius`, `/interrogate`, `/tdd`, `/no-comments`) | [code-change](code-change.md) |
 | Understand how or why existing code works (`/how`, `/why`, `/teach`, `/recall`) | [code-archaeology](code-archaeology.md) |
+| Structured Socratic tutoring, quizzing, or drilling to mastery on a topic (`teach me`, `tutor me`, `quiz me`, `drill me`, `help me master`) | [socratic-tutor](socratic-tutor.md) |
 | Create or maintain a project-local live or formal verification skill (`/create-verification-skill`, `/statechart`) | [verification-engineering](verification-engineering.md) |
 | Define a material product behavior before implementation | [product-feature](product-feature.md) |
 | Design or review a rendered interface | [frontend-quality](frontend-quality.md); [mockup-review](mockup-review.md) for a mockup-only deliverable |

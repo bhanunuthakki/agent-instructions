@@ -27,7 +27,7 @@ Ordinary personal work uses direct evidence and the applicable repository checks
 ## Skills — say the trigger, the agent does the thing
 
 <!-- BEGIN:skills -->
-**28 shared skills** — say the trigger, the agent runs the procedure.
+**29 shared skills** — say the trigger, the agent runs the procedure.
 
 | Skill | What it does |
 |---|---|
@@ -56,6 +56,7 @@ Ordinary personal work uses direct evidence and the applicable repository checks
 | **mockup-review** | Redesign or review an existing application page through an observed mockup, task hypothesis, and proportional implementation notes. |
 | **model-frontier** | Select a hosted or open-weight LLM/runtime against the dated cost and capability frontier, covering cost comparisons, cheapest-at-parity routing, and… |
 | **product-feature** | Define or review a material product feature before implementation: user outcome, smallest coherent behavior, state and authority, non-goals, acceptan… |
+| **socratic-tutor** | Structured Socratic tutoring when the user explicitly asks to be taught, quizzed, or drilled to mastery on a topic: diagnostic placement, a skill map… |
 | **storage-lifecycle** | Keep application and task storage bounded with simple cleanup and retention; protect unique data and use existing owners. |
 | **tool-selector** | Compare a consequential library, service, vendor, or build/buy choice against current evidence and the product's real constraints. |
 | **verification-engineering** | Create or maintain a project-local live verification skill (/create-verification-skill, /maintain-verification-skill) or formal TLA+ statechart model… |
@@ -88,9 +89,9 @@ No generated audit agents. Use the runtime's general-purpose worker through `age
 ## Procedures — the tool-neutral export
 
 <!-- BEGIN:procedures -->
-**55 files** in `procedures/` — the **canonical, tool-neutral source**. `sync_agent_stubs.py` generates 28 shared Claude, Codex, and Antigravity skills FROM these, so every runtime reads the same markdown Claude runs:
+**56 files** in `procedures/` — the **canonical, tool-neutral source**. `sync_agent_stubs.py` generates 29 shared Claude, Codex, and Antigravity skills FROM these, so every runtime reads the same markdown Claude runs:
 
-`INDEX.md`, `agent-operations.ARENA.md`, `agent-operations.SCHEDULING.md`, `agent-operations.md`, `chisle.md`, `cleanup.md`, `code-archaeology.md`, `code-change.FRONTEND.md`, `code-change.OPERATIONS.md`, `code-change.REVIEW.md`, `code-change.TYPESCRIPT.md`, `code-change.md`, `context-engineering.REFERENCE.md`, `context-engineering.md`, `data-foundation.md`, `definitions.md`, `explain-change.md`, `external-integration.md`, `external-practice.md`, `finance-case-study.exploration.md`, `finance-case-study.md`, `finance-case-study.pruning.md`, `finance-case-study.review-and-fluency.md`, `finance-case-study.workbook-standards.md`, `finance-case-study.writing-and-delivery.md`, `frontend-quality.CREATIVE.md`, `frontend-quality.PRIMITIVES.md`, `frontend-quality.PROFILES.md`, `frontend-quality.md`, `grill-me.md`, `iteration-shortcut.md`, `judging.EVALS.md`, `judging.REFERENCE.md`, `judging.md`, `linear-pipeline-hygiene.md`, `linear-pr-sync.md`, `llm-ops.CONTRACTS.md`, `llm-ops.EVALS.md`, `llm-ops.FLEET.md`, `llm-ops.TRANSPORTS.md`, `llm-ops.md`, `log-redaction.md`, `machine-operations.md`, `macro-research.REFERENCE.md`, `macro-research.md`, `mockup-review.md`, `model-frontier.REFERENCE.md`, `model-frontier.md`, `product-feature.md`, `source-command-refresh-frontier.md`, `source-command-sync-agent-stubs.md`, `storage-lifecycle.REFERENCE.md`, `storage-lifecycle.md`, `tool-selector.md`, `verification-engineering.md`
+`INDEX.md`, `agent-operations.ARENA.md`, `agent-operations.SCHEDULING.md`, `agent-operations.md`, `chisle.md`, `cleanup.md`, `code-archaeology.md`, `code-change.FRONTEND.md`, `code-change.OPERATIONS.md`, `code-change.REVIEW.md`, `code-change.TYPESCRIPT.md`, `code-change.md`, `context-engineering.REFERENCE.md`, `context-engineering.md`, `data-foundation.md`, `definitions.md`, `explain-change.md`, `external-integration.md`, `external-practice.md`, `finance-case-study.exploration.md`, `finance-case-study.md`, `finance-case-study.pruning.md`, `finance-case-study.review-and-fluency.md`, `finance-case-study.workbook-standards.md`, `finance-case-study.writing-and-delivery.md`, `frontend-quality.CREATIVE.md`, `frontend-quality.PRIMITIVES.md`, `frontend-quality.PROFILES.md`, `frontend-quality.md`, `grill-me.md`, `iteration-shortcut.md`, `judging.EVALS.md`, `judging.REFERENCE.md`, `judging.md`, `linear-pipeline-hygiene.md`, `linear-pr-sync.md`, `llm-ops.CONTRACTS.md`, `llm-ops.EVALS.md`, `llm-ops.FLEET.md`, `llm-ops.TRANSPORTS.md`, `llm-ops.md`, `log-redaction.md`, `machine-operations.md`, `macro-research.REFERENCE.md`, `macro-research.md`, `mockup-review.md`, `model-frontier.REFERENCE.md`, `model-frontier.md`, `product-feature.md`, `socratic-tutor.md`, `source-command-refresh-frontier.md`, `source-command-sync-agent-stubs.md`, `storage-lifecycle.REFERENCE.md`, `storage-lifecycle.md`, `tool-selector.md`, `verification-engineering.md`
 <!-- END:procedures -->
 
 ## Projects under the rulebook
