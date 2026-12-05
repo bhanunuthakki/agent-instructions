@@ -1,8 +1,3 @@
----
-name: log-redaction
-description: Keep secrets out of logs, exceptions, and network diagnostics. Use when calling HTTP APIs, redacting credentials, or auditing code for secret leaks.
----
-
 # Log Redaction
 
 The leak surface includes **stringified exceptions**, not only explicit `print` statements. `requests.HTTPError`, timeouts, and connection errors can embed the full request URL—query string intact—in their message. Any `log.error(str(exc))` or uncaught traceback can then write a credential to stderr or disk. This procedure owns the implementation details behind the root credential-safety invariant.

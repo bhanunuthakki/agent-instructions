@@ -49,7 +49,7 @@ OpenRouter has no documented minimum-uptime request field. Read the model's curr
 - Open-weight candidate: publisher's canonical model card and license plus the selected runtime's official documentation; measure the actual runtime/model/quantization/hardware tuple locally when economics or performance matters.
 - Secondary benchmarks may identify candidates but never replace current primary documentation or representative local evaluation.
 
-Refresh on the documented cadence and when a relevant provider, model, runtime, price, license, or hardware assumption changes. `/refresh-frontier` re-verifies only candidates actually under consideration and restamps only rows checked in that pass.
+Refresh on the documented cadence and when a relevant provider, model, runtime, price, license, or hardware assumption changes. `/refresh-frontier` follows [the refresh steps](model-frontier.REFRESH.md) and re-verifies only candidates actually under consideration and restamps only rows checked in that pass.
 
 ## Anti-patterns
 

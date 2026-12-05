@@ -7,7 +7,7 @@ description: Clean up session resources and redundant history, retaining only wh
 
 `/cleanup` and `cleanup this session` authorize cleanup of disposable resources
 owned by this session across the tools and services it used. Use
-[storage lifecycle](storage-lifecycle.md) for recovery rules.
+[storage rules](cleanup.STORAGE.md) for recovery rules.
 
 Keep the smallest set needed to reconstruct current work, required history, and
 open obligations. A file does not need retention merely because it is unique,

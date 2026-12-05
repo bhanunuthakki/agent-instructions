@@ -35,5 +35,5 @@ When the user authorizes a long-running loop ("run until done", `/goal`) or a mu
 
 For long-running, multi-phase, hillclimb, or unattended tasks where the owner will audit decisions after the fact:
 
-- Maintain a single append-only TSV file (`decision.tsv`) in task-owned scratch storage (governed by `storage-lifecycle` and excluded from public commits unless the user asks to commit the trail).
+- Maintain a single append-only TSV file (`decision.tsv`) in task-owned scratch storage (removed at `cleanup` and excluded from public commits unless the user asks to commit the trail).
 - Record one single-line row per material decision or iteration with columns: `ts` (ISO-8601), `phase`, `decision`, `why` (plain language, no jargon tags), `evidence` (commit SHA, `file:line`, test command, or artifact path), and `result` (e.g., `tests green`, `reverted`, `pixel-diff 0`, `open`).

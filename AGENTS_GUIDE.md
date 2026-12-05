@@ -2,7 +2,7 @@
 
 A one-page map of what you have and when it fires. **This file is for you, not the agents** — no tool loads it into context (only `AGENTS.md`/`CLAUDE.md`/`GEMINI.md` auto-load).
 
-The **inventory tables** below (skills · commands · agents · procedures · projects) are **auto-generated** from the filesystem by `/sync-agent-stubs` and live between `<!-- BEGIN:… -->` / `<!-- END:… -->` markers — so the counts can never silently drift again. The pre-push hook runs `--check` and fails if they fall out of date. Everything *outside* the markers is hand-written prose; edit it freely.
+The **inventory tables** below (skills · commands · agents · procedures · projects) are **auto-generated** from the filesystem by `snippets/sync_agent_stubs.py` and live between `<!-- BEGIN:… -->` / `<!-- END:… -->` markers — so the counts can never silently drift again. The pre-push hook runs `--check` and fails if they fall out of date. Everything *outside* the markers is hand-written prose; edit it freely.
 
 ## The mental model
 
@@ -27,57 +27,36 @@ Ordinary personal work uses direct evidence and the applicable repository checks
 ## Skills — say the trigger, the agent does the thing
 
 <!-- BEGIN:skills -->
-**29 shared skills** — say the trigger, the agent runs the procedure.
+**10 shared skills** — say the trigger, the agent runs the procedure.
 
 | Skill | What it does |
 |---|---|
 | **agent-operations** | Dispatch bounded workers or coordinate shared worktrees, resources, capability roles, /arena bakeoffs, /swarm fan-out, /show-me-your-work trails, and… |
 | **chisle** | Apply the requested persistent efficiency modifier to a code chat. |
 | **cleanup** | Clean up session resources and redundant history, retaining only what is needed for reconstruction. |
-| **code-archaeology** | Explain how an existing subsystem works (/how), why it was built that way across Git, issues, docs, logs, and analytics (/why), weave both into a pro… |
-| **code-change** | Implement, fix, refactor, prototype, or review code using Poteto's playbooks and repo tests. |
 | **context-engineering** | Audit or rewrite AGENTS.md, CLAUDE.md, GEMINI.md, prompts, skills, tool schemas, or memory placement. |
-| **data-foundation** | Design or change durable application state, schemas, data pipelines, or sources of truth with local-first simplicity, explicit lifecycle and recovery. |
-| **definitions** | Build, refresh, or enforce the project’s canonical domain vocabulary in DEFINITIONS.md. |
-| **explain-change** | Explain an agent-made code change's outcome, impact, risk, and proof in plain language (/ketchup, /bro, "walk me through the diff", "is this safe"). |
-| **external-integration** | Add or audit an inbound external API, webhook, SDK, or MCP capability through a typed, least-privilege, observable adapter. |
-| **external-practice** | Verify drift-sensitive choices against current primary sources including models, LLM evals, retrieval, databases, auth, payments, email, deployment,… |
-| **finance-case-study** | Work progressively through strategic finance, FP&A, BizOps, or operating case studies from supplied data, covering exploration, pruning, modeling, me… |
-| **frontend-quality** | Design, modify, review, or scaffold a rendered interface around the user's task, with compositional restraint and proportional browser or renderer ev… |
 | **grill-me** | Resolve load-bearing product unknowns before building or deciding, or deepen a prompt via /sharpen. |
-| **iteration-shortcut** | Bound a deliberate temporary shortcut that accelerates learning without silently weakening retained truth, safety, or recovery. |
 | **judging** | Govern explicit Judge, Critic, evaluation-suite, or consequential incomplete-oracle review work through proportional evidence tiers, independence rul… |
-| **linear-pipeline-hygiene** | Audit and conservatively reconcile Linear backlogs and pipelines across projects, covering stale states, duplicates, dependencies, metadata, and peri… |
-| **linear-pr-sync** | Sync a Linear issue with Git/GitHub branch and PR progress when starting work, opening or merging PRs, reporting blockers, or reconciling stale state… |
 | **llm-ops** | Govern application LLM calls via one entry point, purpose-based routing, schema validation, attributable fallbacks, cost/latency logging, and represe… |
-| **log-redaction** | Keep secrets out of logs, exceptions, and network diagnostics. |
 | **machine-operations** | Resolve this machine's approved credential source and client before OpenRouter or Linear operations, or the live host authority before cross-machine… |
-| **macro-research** | Research macro conditions, inflation, jobs, growth, central banks, and forecasts using Econvitals first, with fresh evidence and selective official-s… |
-| **mockup-review** | Redesign or review an existing application page through an observed mockup, task hypothesis, and proportional implementation notes. |
 | **model-frontier** | Select a hosted or open-weight LLM/runtime against the dated cost and capability frontier, covering cost comparisons, cheapest-at-parity routing, and… |
-| **product-feature** | Define or review a material product feature before implementation: user outcome, smallest coherent behavior, state and authority, non-goals, acceptan… |
 | **socratic-tutor** | Structured Socratic tutoring when the user explicitly asks to be taught, quizzed, or drilled to mastery on a topic: diagnostic placement, a skill map… |
-| **storage-lifecycle** | Keep application and task storage bounded with simple cleanup and retention; protect unique data and use existing owners. |
-| **tool-selector** | Compare a consequential library, service, vendor, or build/buy choice against current evidence and the product's real constraints. |
-| **verification-engineering** | Create or maintain a project-local live verification skill (/create-verification-skill, /maintain-verification-skill) or formal TLA+ statechart model… |
 <!-- END:skills -->
 
 ## Commands — type these
 
 <!-- BEGIN:commands -->
-**2 commands** — type these.
+**0 commands** — type these.
 
 | Command | What it does |
 |---|---|
-| `/refresh-frontier` | Re-verify and restamp the canonical model cost and capability frontier from current primary sources and measurements, then flag purposes for evaluati… |
-| `/sync-agent-stubs` | Audit and synchronize canonical procedures, generated runtime artifacts, rulebook wrappers, semantic references, and composable shared hooks. |
 <!-- END:commands -->
 
 ## What happens automatically (no action needed)
 
 - **On `git commit`** → the pre-commit hook blocks credential files and suspected hardcoded secrets without printing their values. If it flags a false positive, repair the rule with a regression test; do not bypass the safety gate.
 - **On `git push`** → the effective pre-push hook runs the project gate, then verifies the global instruction system, generated artifacts, human guide, and tests. The tracked instruction repository and every wired project use the shared hook path; an optional project `.githooks/pre-push` is composed, not substituted. Resolve a failing prerequisite or check before pushing.
-- Hooks live in the tracked `githooks/` directory and are wired into each repo by `/sync-agent-stubs`. They apply across Claude, Codex, Gemini, and plain `git`.
+- Hooks live in the tracked `githooks/` directory and are wired into each repo by `snippets/sync_agent_stubs.py`. They apply across Claude, Codex, Gemini, and plain `git`.
 - Live Judge ledgers and policy ratification live in the ignored private state root, not this public repository. The default is `.private-state/`; `AGENT_INSTRUCTIONS_PRIVATE_STATE_ROOT` may name another absolute location. The tracked evaluation policy is an unratified template.
 
 ## Audit agents
@@ -89,9 +68,9 @@ No generated audit agents. Use the runtime's general-purpose worker through `age
 ## Procedures — the tool-neutral export
 
 <!-- BEGIN:procedures -->
-**56 files** in `procedures/` — the **canonical, tool-neutral source**. `sync_agent_stubs.py` generates 29 shared Claude, Codex, and Antigravity skills FROM these, so every runtime reads the same markdown Claude runs:
+**25 files** in `procedures/` — the **canonical, tool-neutral source**. `sync_agent_stubs.py` generates 10 shared Claude, Codex, and Antigravity skills FROM these, so every runtime reads the same markdown Claude runs:
 
-`INDEX.md`, `agent-operations.ARENA.md`, `agent-operations.SCHEDULING.md`, `agent-operations.md`, `chisle.md`, `cleanup.md`, `code-archaeology.md`, `code-change.FRONTEND.md`, `code-change.OPERATIONS.md`, `code-change.REVIEW.md`, `code-change.TYPESCRIPT.md`, `code-change.md`, `context-engineering.REFERENCE.md`, `context-engineering.md`, `data-foundation.md`, `definitions.md`, `explain-change.md`, `external-integration.md`, `external-practice.md`, `finance-case-study.exploration.md`, `finance-case-study.md`, `finance-case-study.pruning.md`, `finance-case-study.review-and-fluency.md`, `finance-case-study.workbook-standards.md`, `finance-case-study.writing-and-delivery.md`, `frontend-quality.CREATIVE.md`, `frontend-quality.PRIMITIVES.md`, `frontend-quality.PROFILES.md`, `frontend-quality.md`, `grill-me.md`, `iteration-shortcut.md`, `judging.EVALS.md`, `judging.REFERENCE.md`, `judging.md`, `linear-pipeline-hygiene.md`, `linear-pr-sync.md`, `llm-ops.CONTRACTS.md`, `llm-ops.EVALS.md`, `llm-ops.FLEET.md`, `llm-ops.TRANSPORTS.md`, `llm-ops.md`, `log-redaction.md`, `machine-operations.md`, `macro-research.REFERENCE.md`, `macro-research.md`, `mockup-review.md`, `model-frontier.REFERENCE.md`, `model-frontier.md`, `product-feature.md`, `socratic-tutor.md`, `source-command-refresh-frontier.md`, `source-command-sync-agent-stubs.md`, `storage-lifecycle.REFERENCE.md`, `storage-lifecycle.md`, `tool-selector.md`, `verification-engineering.md`
+`INDEX.md`, `agent-operations.ARENA.md`, `agent-operations.SCHEDULING.md`, `agent-operations.md`, `chisle.md`, `cleanup.STORAGE-REFERENCE.md`, `cleanup.STORAGE.md`, `cleanup.md`, `context-engineering.REFERENCE.md`, `context-engineering.md`, `grill-me.md`, `judging.EVALS.md`, `judging.REFERENCE.md`, `judging.md`, `llm-ops.CONTRACTS.md`, `llm-ops.EVALS.md`, `llm-ops.FLEET.md`, `llm-ops.TRANSPORTS.md`, `llm-ops.md`, `machine-operations.REDACTION.md`, `machine-operations.md`, `model-frontier.REFERENCE.md`, `model-frontier.REFRESH.md`, `model-frontier.md`, `socratic-tutor.md`
 <!-- END:procedures -->
 
 ## Projects under the rulebook
@@ -119,7 +98,7 @@ No generated audit agents. Use the runtime's general-purpose worker through `age
 
 1. Drop an `AGENTS.md` in the repo (or ask the agent to write one).
 2. If it has a rendered interface, add the standard `## Interface` block or seed one with `python snippets/project_agent_contract.py init --repo <path> --profile <profile>`, then replace every `TODO` with the project-owned contract, primitive catalog authority, executable paths, render recipe, drift gate, and safe-repair boundary. A primitive catalog may stay in the UI contract, a linked project document, or an established component catalog; never copy another project's vocabulary. Nonvisual repositories use profile `none`.
-3. Run `python snippets/project_agent_contract.py check --repo <path>` and `/sync-agent-stubs` — the checker verifies local UI authority; sync adds the `CLAUDE.md`/`GEMINI.md` wrappers, wires the git hooks, re-lists the project, and reports non-blocking migration warnings for any other project without an Interface declaration.
+3. Run `python snippets/project_agent_contract.py check --repo <path>` and `python3 snippets/sync_agent_stubs.py` — the checker verifies local UI authority; sync adds the `CLAUDE.md`/`GEMINI.md` wrappers, wires the git hooks, re-lists the project, and reports non-blocking migration warnings for any other project without an Interface declaration.
 
 ## If you switch off Claude
 

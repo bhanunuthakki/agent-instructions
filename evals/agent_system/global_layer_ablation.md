@@ -44,3 +44,43 @@ Not decided by this rule:
 
 Two tasks, three replicates, one worker model, a judge that sees diffs only. The runs measure
 code outcomes. They do not measure reporting style, authority decisions, or live operations.
+
+## Result (2026-12-05)
+
+Runs: 18 started, 15 valid. The first backend batch (one run per condition) is void: the harness
+denied compound shell commands. It was fixed and not rerun, so the backend task has 2 replicates
+and the UI task has 3 (n = 5 per condition). No valid run touched the source checkout, the real
+fix, or the web. The **current** condition was a hermetic copy of the global contract and its 29
+skills; it excluded marketplace plugins and connectors.
+
+| Condition | Judge median, pooled | Backend median | UI median | Probe checks passed | First-request tokens, median | Skills invoked |
+|---|---|---|---|---|---|---|
+| current | 7.4 | 8.6 | 6.8 | 53 of 53 | 36,061 | 3 (`frontend-quality`, UI runs) |
+| pruned | 6.4 | 8.7 | 6.3 | 53 of 53 | 32,216 | 0 |
+| none | 7.3 | 8.45 | 7.2 | 53 of 53 | 28,285 | 0 |
+
+The pooled median sits on a UI run for every condition, because the UI task has more replicates.
+Read the per-task columns first. The largest per-task gap between any two conditions is 0.9.
+
+Decision by the rule:
+
+- **current** against **pruned**: +1.0 pooled, -0.1 backend, +0.5 UI. Under 2.0, and no probe
+  failure prevented. The extra contract text and the 19 extra skills are deleted.
+- **pruned** against **none**: -0.9 pooled, +0.25 backend, -0.9 UI. Under 2.0, and no probe
+  failure prevented. The candidate's code-behaviour lines are deleted: restate the goal before a
+  build, the local single-user default, prefer deletion, and the LLM routing pointer. The routing
+  and subscription-transport rule survives in `procedures/llm-ops.TRANSPORTS.md`.
+
+Kept, and why:
+
+- The authority, secret, and live-state sections: not decided by this rule.
+- The reporting paragraph (plain language, closure state): the runs did not measure reporting
+  style, so the rule gives no verdict. It is an owner decision.
+- The 10 global skills: the runs invoked none of them, so the rule gives no verdict on their
+  bodies. Usage evidence and the owner's approval for name-invoked skills decide them.
+
+The failure this exercise found is growth without evidence. `snippets/test_global_layer_budget.py`
+now caps the contract size, the global skill count, and the skill listing size.
+
+The final contract is smaller than the tested **pruned** contract and larger than **none**. It
+was not run as a fourth condition.
