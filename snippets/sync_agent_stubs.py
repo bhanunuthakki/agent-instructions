@@ -86,10 +86,8 @@ GEMINI_MD = ROOT_REPO / "GEMINI.md"
 CLAUDE_MD = ROOT_REPO / "CLAUDE.md"
 OUR_SKILLS = [
     "agent-operations",
-    "chisle",
     "context-engineering",
     "cleanup",
-    "grill-me",
     "judging",
     "llm-ops",
     "model-frontier",
@@ -97,6 +95,9 @@ OUR_SKILLS = [
     "socratic-tutor",
 ]
 CODEX_ONLY_SKILLS: list[str] = []
+# Skills that one project uses. The procedure stays canonical here; the generated copy goes to
+# that project's ignored `.claude/skills/` (its nested worktrees see it), not to any global root.
+PROJECT_SKILLS: dict[str, tuple[str, ...]] = {"chisle": ("earnings-summary",)}
 # Exact, managed generated artifacts that are no longer globally discoverable. This is
 # deliberately a name allowlist: synchronization may prune only these SKILL.md files,
 # never an arbitrary user skill or a directory tree.
@@ -112,6 +113,7 @@ RETIRED_GENERATED_SKILLS = frozenset(
         "scaffold-tenant-schema",
         # Pruned 2026-12-05 by the global-layer ablation rule
         # (evals/agent_system/global_layer_ablation.md).
+        "chisle",
         "code-archaeology",
         "code-change",
         "data-foundation",
@@ -121,6 +123,7 @@ RETIRED_GENERATED_SKILLS = frozenset(
         "external-practice",
         "finance-case-study",
         "frontend-quality",
+        "grill-me",
         "iteration-shortcut",
         "linear-pipeline-hygiene",
         "linear-pr-sync",
@@ -450,6 +453,17 @@ def build_claude_artifacts() -> dict[Path, str]:
         for sib in sorted(PROCEDURES_DIR.glob(f"{name}.*.md")):
             content = skill_source_text(sib, name)
             out[SKILLS_DIR / name / sib.name] = content
+
+    # Project skills: the same rendering, written only where the project checkout exists.
+    for name, projects in PROJECT_SKILLS.items():
+        proc = PROCEDURES_DIR / f"{name}.md"
+        for project in projects:
+            if not proc.exists() or not (PROJECT_ROOT / project).is_dir():
+                continue
+            target = PROJECT_ROOT / project / ".claude" / "skills" / name
+            out[target / "SKILL.md"] = skill_source_text(proc, name)
+            for sib in sorted(PROCEDURES_DIR.glob(f"{name}.*.md")):
+                out[target / sib.name] = skill_source_text(sib, name)
 
     # Commands: one canonical source per command, shared byte-for-byte with Codex.
     for command, source in COMMAND_SOURCES.items():
