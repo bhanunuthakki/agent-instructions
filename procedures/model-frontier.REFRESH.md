@@ -1,8 +1,3 @@
----
-name: source-command-refresh-frontier
-description: Re-verify and restamp the canonical model cost and capability frontier from current primary sources and measurements, then flag purposes for evaluation.
----
-
 # Refresh the model frontier
 
 Update `procedures/model-frontier.REFERENCE.md`, the dated shared reference.

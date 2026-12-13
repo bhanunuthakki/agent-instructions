@@ -1,8 +1,3 @@
----
-name: storage-lifecycle
-description: Keep application and task storage bounded with simple cleanup and retention; protect unique data and use existing owners.
----
-
 # Storage lifecycle
 
 Use for accumulating temporary output, caches, logs, backups, task worktrees, or a storage cleanup. Start with the existing producer and cleanup interface. For personal applications, prefer a few directories, bounded retention, and cleanup in the producer over a new service, ledger, or framework. This procedure grants no deletion or production authority.
@@ -79,6 +74,6 @@ Use this sequence for a storage audit or cleanup, not for each small scratch all
 
 ## Escalate only for a demonstrated need
 
-Repeated large growth, concurrent maintenance, remote backup failures, or unique-state migration may require stronger controls. Read only the applicable sections of [storage-lifecycle.REFERENCE.md](storage-lifecycle.REFERENCE.md). Reuse existing owner locks, receipts, and monitoring. Keep project paths, installed schedules, retention values, and historical incidents with their project or private operations record.
+Repeated large growth, concurrent maintenance, remote backup failures, or unique-state migration may require stronger controls. Read only the applicable sections of [cleanup.STORAGE-REFERENCE.md](cleanup.STORAGE-REFERENCE.md). Reuse existing owner locks, receipts, and monitoring. Keep project paths, installed schedules, retention values, and historical incidents with their project or private operations record.
 
 Test the changed mechanism with isolated fixtures: normal cleanup, failure/interruption, active or changed targets, and preservation of unique data as applicable. Do not run production cleanup to test a reporting change. Verify a restore when backup/recovery behavior changes. Add a regression for a proved defect; do not build a new test framework for a one-off inventory.

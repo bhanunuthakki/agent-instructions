@@ -8,7 +8,7 @@ Make agents useful, decisive, and economical while preserving authority, truth, 
 
 ## Source and state ownership
 
-- `GLOBAL.md` owns cross-project invariants and initiative. This `AGENTS.md` owns this repository's work. `CLAUDE.md` and `GEMINI.md` add runtime-only mechanics.
+- `GLOBAL.md` owns the cross-project authority, secret, and live-state rules and the owner's reporting preference; `snippets/test_global_layer_budget.py` caps its size and the global skill count. This `AGENTS.md` owns this repository's work. `CLAUDE.md` and `GEMINI.md` add runtime-only mechanics.
 - `procedures/INDEX.md` owns workflow selection and composition. `procedures/<name>.md` owns the reusable workflow; linked references hold conditional detail. Generated skills, commands, and agents are adapters. Edit tracked sources, then regenerate.
 - `snippets/sync_agent_stubs.py` owns artifact generation, runtime path resolution, recursive reference closure, project wrappers, and hook composition. Project rulebooks remain owned by their repositories.
 - `config/llm_routing_policy.json` and `config/llm_usage_index.json` own fleet application routing and registered entry points; Judge purposes retain explicit separate authorities. Policy changes do not qualify their own outcomes.
@@ -17,7 +17,7 @@ Make agents useful, decisive, and economical while preserving authority, truth, 
 
 ## Work and validation
 
-Use `context-engineering` for instructions and `code-change` for generators or validators. Record where removed safety and authority rules survive; do not test preservation through verbatim prose.
+Use `context-engineering` for instructions. Record where removed safety and authority rules survive; do not test preservation through verbatim prose.
 
 Check current generated state before editing: `python3 snippets/sync_agent_stubs.py --check --artifacts-only`. Preserve any genuine generated-only addition in its canonical owner before regeneration.
 

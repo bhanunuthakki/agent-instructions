@@ -441,23 +441,6 @@ def test_frontier_expiry_is_checked_with_explicit_artifact_docs(
     assert any("model frontier review is expired" in finding for finding in findings)
 
 
-def test_root_routes_standalone_tool_and_integration_workflows() -> None:
-    shared = s.GLOBAL_MD.read_text(encoding="utf-8")
-    catalog = (s.PROCEDURES_DIR / "INDEX.md").read_text(encoding="utf-8")
-    assert "procedures/INDEX.md" in shared
-
-    for procedure in ("tool-selector.md", "external-integration.md"):
-        assert f"]({procedure})" in catalog
-        assert (s.PROCEDURES_DIR / procedure).exists()
-        skill_name = Path(procedure).stem
-        assert skill_name in s.OUR_SKILLS
-        assert s.SKILLS_DIR / skill_name / "SKILL.md" in s.build_claude_artifacts()
-        assert (
-            s.CODEX_SKILLS_DIR / skill_name / "SKILL.md"
-            in s.build_codex_skill_artifacts()
-        )
-
-
 def test_model_frontier_review_date_matches_near_term_refresh_gate() -> None:
     frontier = (s.PROCEDURES_DIR / "model-frontier.REFERENCE.md").read_text(
         encoding="utf-8"
@@ -488,8 +471,8 @@ def test_model_frontier_prices_match_blended_cost_and_sort_order() -> None:
         "claude-haiku-5-5": (0.10, 0.50),
         "gpt-6-luna": (0.10, 0.50),
         "gemini-4-hydrogen": (1.50, 7.50),
-        "gemini-4-carbon": (2.00, 10.00),
-        "gemini-4-argon": (2.00, 10.00),
+        "gemini-4-carbon": (4.00, 20.00),
+        "gemini-4-argon": (4.00, 20.00),
         "gemini-4-neon": (3.00, 15.00),
         "claude-fable-5-1": (10.00, 50.00),
         "claude-sonnet-5-5": (2.00, 10.00),
@@ -512,6 +495,27 @@ def test_model_frontier_prices_match_blended_cost_and_sort_order() -> None:
         assert blended == expected_blended
         blended_values.append(blended)
     assert blended_values == sorted(blended_values)
+
+
+def test_detect_frontier_cliff_drift_flags_expired_row_and_marker(tmp_path: Path) -> None:
+    frontier = tmp_path / "model-frontier.REFERENCE.md"
+    frontier.write_text(
+        "**Last refreshed: 2026-11-25. Next review: 2026-12-25.**\n"
+        "| `model-a` | Google | 2.00 | 10.00 | 3.14 | 1M | intro price thru 2026-11-30 | 2026-11-25 | src |\n"
+        "| `model-b` | Google | 3.00 | 15.00 | 4.71 | 1M | intro price through 2026-12-10 | 2026-11-25 | src |\n"
+        "<!-- cliff: 2026-12-01 model-a standard pricing -->\n"
+        "<!-- review-by: 2026-12-20 check model-b -->\n",
+        encoding="utf-8",
+    )
+    findings = s.detect_frontier_cliff_drift(frontier, today=date(2026, 12, 3))
+    assert len(findings) == 2
+    assert any("model-a" in f and "thru 2026-11-30" in f for f in findings)
+    assert any("2026-12-01" in f and "standard pricing" in f for f in findings)
+    assert not s.detect_frontier_cliff_drift(frontier, today=date(2026, 11, 29))
+
+
+def test_live_model_frontier_has_no_expired_cliffs() -> None:
+    assert s.detect_frontier_cliff_drift() == []
 
 
 def test_unmanaged_command_artifacts_are_orphans(tmp_path: Path) -> None:
@@ -817,9 +821,6 @@ def test_frontier_orchestration_and_judging_have_one_model_mapping_owner() -> No
         encoding="utf-8"
     )
 
-    assert "Use a capable available root" in root
-    assert "purpose-qualified frontier-synthesizer" in root
-    assert "Worker output is evidence" in root
     assert "Cost optimization applies to execution workers" in operations
     assert "do not down-tier blocking judgment to save execution cost" in judging
     assert "config/judge_route.json" in judging
@@ -919,16 +920,12 @@ def test_antigravity_skill_artifacts_preserve_source_except_link_targets() -> (
 def test_progressive_disclosure_skills_are_generated_for_both_runtimes() -> None:
     names = {
         "agent-operations",
-        "code-change",
+        "cleanup",
         "context-engineering",
-        "data-foundation",
-        "external-practice",
-        "linear-pipeline-hygiene",
-        "linear-pr-sync",
-        "mockup-review",
-        "product-feature",
-        "frontend-quality",
-        "iteration-shortcut",
+        "judging",
+        "llm-ops",
+        "machine-operations",
+        "model-frontier",
     }
     assert names <= set(s.OUR_SKILLS)
     claude = s.build_claude_artifacts()
@@ -938,98 +935,6 @@ def test_progressive_disclosure_skills_are_generated_for_both_runtimes() -> None
         assert source.exists()
         assert s.SKILLS_DIR / name / "SKILL.md" in claude
         assert s.CODEX_SKILLS_DIR / name / "SKILL.md" in codex
-
-
-def test_frontend_quality_has_one_canonical_route_and_no_stale_global_owner() -> None:
-    procedure = (s.PROCEDURES_DIR / "frontend-quality.md").read_text(encoding="utf-8")
-    shared = s.GLOBAL_MD.read_text(encoding="utf-8")
-    catalog = (s.PROCEDURES_DIR / "INDEX.md").read_text(encoding="utf-8")
-    assert procedure.count("# Frontend Quality") == 1
-    assert "procedures/INDEX.md" in shared
-    assert "](frontend-quality.md)" in catalog
-    assert "Frontend Correctness" not in shared + catalog
-    assert "frontend-quality" in s.OUR_SKILLS
-    assert "design-conformance-audit" not in s.OUR_SKILLS
-
-
-def test_frontend_quality_routes_expression_posture_through_progressive_disclosure() -> (
-    None
-):
-    procedure = (s.PROCEDURES_DIR / "frontend-quality.md").read_text(encoding="utf-8")
-    creative = s.PROCEDURES_DIR / "frontend-quality.CREATIVE.md"
-    mockup = (s.PROCEDURES_DIR / "mockup-review.md").read_text(encoding="utf-8")
-
-    assert creative.exists()
-    for posture in ("`conform`", "`evolve`", "`explore`"):
-        assert posture in procedure
-    assert "frontend-quality.CREATIVE.md" in procedure
-    assert "creative workflow" in mockup
-
-    creative_text = creative.read_text(encoding="utf-8").lower()
-    for contract in (
-        "when important taste or interaction choices remain open",
-        "clear supplied direction or already-resolved choice may proceed directly",
-        "fresh context",
-        "at most one re-critique",
-        "media checkpoint",
-        "reduced-motion",
-    ):
-        assert contract in creative_text
-    assert "9/10" not in creative_text
-    assert "api key" not in creative_text
-
-
-def test_frontend_primitive_contract_is_portable_and_project_owned() -> None:
-    procedure = (s.PROCEDURES_DIR / "frontend-quality.md").read_text(encoding="utf-8")
-    primitives_path = s.PROCEDURES_DIR / "frontend-quality.PRIMITIVES.md"
-
-    assert primitives_path.exists()
-    primitives = primitives_path.read_text(encoding="utf-8")
-    assert "frontend-quality.PRIMITIVES.md" in procedure
-    primitive_terms = primitives.lower()
-    for contract in (
-        "project-owned vocabulary",
-        "dismiss, close, and delete",
-        "safe mechanical",
-        "embedded in its ui contract",
-        "linked project document",
-    ):
-        assert contract in primitive_terms
-    assert "`HOLD`" in primitives
-    assert "HuntDesk" not in primitives
-    assert ".k-chip" not in primitives
-
-
-def test_root_uses_one_clarification_economics_invariant() -> None:
-    root = s.GLOBAL_MD.read_text(encoding="utf-8")
-    judging = (s.PROCEDURES_DIR / "judging.md").read_text(encoding="utf-8")
-    context = (s.PROCEDURES_DIR / "context-engineering.md").read_text(encoding="utf-8")
-    assert "## Effort calibration" not in root
-    assert "quick reversible iteration" not in root
-    assert "Ask early when" in root
-    assert "permission, risk, or scope boundary" in root
-    assert "materially change behavior" in root
-    assert "State consequential assumptions and proceed" in root
-    assert "J0 is the default when deterministic proof closes the task" in judging
-    assert "confirm the expanded scope with the owner" in judging
-    assert "expensive multi-model evaluation" in context
-
-
-def test_frontend_workflows_route_to_the_canonical_quality_owner() -> None:
-    for relative in (
-        "procedures/code-change.md",
-        "procedures/code-change.FRONTEND.md",
-        "procedures/mockup-review.md",
-    ):
-        assert "frontend-quality" in (s.ROOT_REPO / relative).read_text(
-            encoding="utf-8"
-        ), relative
-    stale = [
-        path
-        for path in s.PROCEDURES_DIR.rglob("*.md")
-        if "Frontend Correctness" in path.read_text(encoding="utf-8", errors="replace")
-    ]
-    assert stale == []
 
 
 def test_frontend_quality_shadow_cases_cover_restraint_and_trajectories() -> None:
@@ -1324,6 +1229,7 @@ def test_retired_generated_skill_is_exactly_detected_and_pruned(
     }
     for name, root in roots.items():
         monkeypatch.setattr(s, name, root)
+    monkeypatch.setattr(s, "COMMANDS_DIR", tmp_path / "commands")
     retired = roots["SKILLS_DIR"] / "design-conformance-audit" / "SKILL.md"
     legacy_retired = (
         roots["LEGACY_CODEX_SKILLS_DIR"] / "design-conformance-audit" / "SKILL.md"
@@ -1347,6 +1253,27 @@ def test_retired_generated_skill_is_exactly_detected_and_pruned(
     assert not retired.exists()
     assert not legacy_retired.exists()
     assert unrelated.read_text(encoding="utf-8") == "keep"
+    assert not s.detect_retired_skill_artifact_drift("claude")
+    assert not retired.parent.exists()
+
+    # A pruned skill loses its SKILL.md, its packaged references, and its emptied directory;
+    # a retired command loses its file. A file the generator never wrote stays.
+    pruned = roots["SKILLS_DIR"] / "code-change"
+    pruned.mkdir()
+    for name in ("SKILL.md", "code-change.REVIEW.md"):
+        (pruned / name).write_text("generated", encoding="utf-8")
+    command = s.COMMANDS_DIR / "sync-agent-stubs.md"
+    command.parent.mkdir()
+    command.write_text("generated", encoding="utf-8")
+    kept_dir = roots["SKILLS_DIR"] / "frontend-quality"
+    kept_dir.mkdir()
+    (kept_dir / "SKILL.md").write_text("generated", encoding="utf-8")
+    (kept_dir / "notes.md").write_text("owner file", encoding="utf-8")
+    s.materialize_retired_skill_artifacts("claude", dry=False)
+    assert not pruned.exists()
+    assert not command.exists() and command.parent.is_dir()
+    assert not (kept_dir / "SKILL.md").exists()
+    assert (kept_dir / "notes.md").read_text(encoding="utf-8") == "owner file"
     assert not s.detect_retired_skill_artifact_drift("claude")
 
 
@@ -1394,7 +1321,8 @@ def test_guide_omits_retired_discovery_and_legacy_scaffold_framework(
     sections = s.build_guide_sections()
     assert "design-conformance-audit" not in sections["skills"]
     assert "design-conformance-audit.md" not in sections["procedures"]
-    assert "frontend-quality" in sections["skills"]
+    assert "machine-operations" in sections["skills"]
+    assert "frontend-quality" not in sections["skills"]
     assert "Radix" not in sections["skills"]
 
 
@@ -1422,12 +1350,9 @@ def test_prefixed_reference_links_resolve_in_generated_skills() -> None:
             "agent-operations.ARENA.md",
             "agent-operations.SCHEDULING.md",
         ],
-        "code-change": [
-            "code-change.FRONTEND.md",
-            "code-change.OPERATIONS.md",
-            "code-change.REVIEW.md",
-            "code-change.TYPESCRIPT.md",
-        ],
+        "cleanup": ["cleanup.STORAGE.md", "cleanup.STORAGE-REFERENCE.md"],
+        "machine-operations": ["machine-operations.REDACTION.md"],
+        "model-frontier": ["model-frontier.REFERENCE.md", "model-frontier.REFRESH.md"],
         "context-engineering": ["context-engineering.REFERENCE.md"],
         "llm-ops": [
             "llm-ops.CONTRACTS.md",
@@ -1435,7 +1360,6 @@ def test_prefixed_reference_links_resolve_in_generated_skills() -> None:
             "llm-ops.TRANSPORTS.md",
         ],
         "judging": ["judging.EVALS.md", "judging.REFERENCE.md"],
-        "storage-lifecycle": ["storage-lifecycle.REFERENCE.md"],
     }
     claude = s.build_claude_artifacts()
     codex = s.build_codex_skill_artifacts()

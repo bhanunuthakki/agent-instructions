@@ -32,7 +32,7 @@
         "src/angel_memos/log_redact.py"
       ],
       "governed_by": [
-        "agent-instructions/procedures/log-redaction.md"
+        "agent-instructions/procedures/machine-operations.REDACTION.md"
       ],
       "summary": "Credential, token, auth-header, query-string, and path redaction for operational logs and exceptions."
     },

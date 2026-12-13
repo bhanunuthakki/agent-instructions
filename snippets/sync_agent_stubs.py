@@ -19,7 +19,7 @@ inventory tables inside AGENTS_GUIDE.md's
 Run from the instruction clone via:
   python snippets/sync_agent_stubs.py [--dry-run | --check] [--artifacts-only]
   python snippets/sync_agent_stubs.py --check-project-portability <project-root>
-Or the /sync-agent-stubs Claude command. --check is read-only and exits non-zero on any drift
+--check is read-only and exits non-zero on any drift
 (usable from CI / the pre-push hook). --artifacts-only skips project wrappers and hook wiring.
 """
 
@@ -87,32 +87,14 @@ CLAUDE_MD = ROOT_REPO / "CLAUDE.md"
 OUR_SKILLS = [
     "agent-operations",
     "chisle",
-    "code-archaeology",
-    "code-change",
     "context-engineering",
     "cleanup",
-    "data-foundation",
-    "storage-lifecycle",
-    "frontend-quality",
-    "external-integration",
-    "external-practice",
-    "finance-case-study",
     "grill-me",
-    "iteration-shortcut",
-    "definitions",
     "judging",
     "llm-ops",
     "model-frontier",
     "machine-operations",
-    "macro-research",
-    "mockup-review",
-    "product-feature",
-    "log-redaction",
-    "explain-change",
-    "linear-pr-sync",
-    "linear-pipeline-hygiene",
-    "tool-selector",
-    "verification-engineering",
+    "socratic-tutor",
 ]
 CODEX_ONLY_SKILLS: list[str] = []
 # Exact, managed generated artifacts that are no longer globally discoverable. This is
@@ -128,8 +110,55 @@ RETIRED_GENERATED_SKILLS = frozenset(
         "scaffold-design-system",
         "scaffold-secrets",
         "scaffold-tenant-schema",
+        # Pruned 2026-12-05 by the global-layer ablation rule
+        # (evals/agent_system/global_layer_ablation.md).
+        "code-archaeology",
+        "code-change",
+        "data-foundation",
+        "definitions",
+        "explain-change",
+        "external-integration",
+        "external-practice",
+        "finance-case-study",
+        "frontend-quality",
+        "iteration-shortcut",
+        "linear-pipeline-hygiene",
+        "linear-pr-sync",
+        "log-redaction",
+        "macro-research",
+        "mockup-review",
+        "product-feature",
+        "storage-lifecycle",
+        "tool-selector",
+        "verification-engineering",
     }
 )
+# Exact packaged reference files that were generated beside a retired SKILL.md.
+RETIRED_SKILL_SIBLINGS: dict[str, tuple[str, ...]] = {
+    "code-change": (
+        "code-change.FRONTEND.md",
+        "code-change.OPERATIONS.md",
+        "code-change.REVIEW.md",
+        "code-change.TYPESCRIPT.md",
+    ),
+    "finance-case-study": (
+        "finance-case-study.exploration.md",
+        "finance-case-study.pruning.md",
+        "finance-case-study.review-and-fluency.md",
+        "finance-case-study.workbook-standards.md",
+        "finance-case-study.writing-and-delivery.md",
+    ),
+    "frontend-quality": (
+        "frontend-quality.CREATIVE.md",
+        "frontend-quality.PRIMITIVES.md",
+        "frontend-quality.PROFILES.md",
+    ),
+    "macro-research": ("macro-research.REFERENCE.md",),
+    "storage-lifecycle": ("storage-lifecycle.REFERENCE.md",),
+}
+# Commands that are no longer generated. `refresh-frontier` is a packaged reference of
+# model-frontier; synchronization is this repository's own workflow (AGENTS.md).
+RETIRED_COMMANDS = frozenset({"refresh-frontier", "sync-agent-stubs"})
 RETIRED_PROCEDURE_NAMES = frozenset({"design-conformance-audit.md"})
 RETIRED_GENERATED_AGENTS = frozenset(
     {
@@ -167,10 +196,7 @@ RETIRED_GENERATED_AGENTS = frozenset(
         "ux-design",
     }
 )
-COMMAND_SOURCES = {
-    "refresh-frontier": PROCEDURES_DIR / "source-command-refresh-frontier.md",
-    "sync-agent-stubs": PROCEDURES_DIR / "source-command-sync-agent-stubs.md",
-}
+COMMAND_SOURCES: dict[str, Path] = {}
 
 MCP_REGISTRY = ROOT_REPO / "snippets" / "mcp_registry.json"
 PUBLIC_MCP_REGISTRY = ROOT_REPO / "snippets" / "mcp_registry.example.json"
@@ -478,9 +504,13 @@ def build_antigravity_skill_config() -> str:
 def _without_local_import(text: str) -> str:
     """Drop a thin local AGENTS import before embedding a provider wrapper globally."""
     lines = text.splitlines()
-    return "\n".join(
+    body = "\n".join(
         line for line in lines if line.strip() not in {"@AGENTS.md", "@./AGENTS.md"}
     ).strip()
+    # A wrapper that holds only its heading adds nothing to the global rulebook.
+    if all(not line.strip() or line.startswith("#") for line in body.splitlines()):
+        return ""
+    return body
 
 
 MARKDOWN_LINK = re.compile(r"(\[[^\]]+\]\()([^)]+)(\))")
@@ -581,18 +611,17 @@ def build_global_rulebook_artifacts() -> dict[Path, str]:
     gemini = GEMINI_MD.read_text(encoding="utf-8", errors="replace")
     out = {
         CODEX_GLOBAL_AGENTS: banner + agents,
-        CLAUDE_GLOBAL_RULES: banner
-        + agents
-        + "\n\n"
-        + relocate_markdown_links(_without_local_import(claude), CLAUDE_MD.parent)
-        + "\n",
+        CLAUDE_GLOBAL_RULES: _with_runtime_addendum(banner + agents, claude, CLAUDE_MD),
     }
-    out[GEMINI_GLOBAL_RULES] = (
-        banner + agents + "\n\n"
-        + relocate_markdown_links(_without_local_import(gemini), GEMINI_MD.parent)
-        + "\n"
-    )
+    out[GEMINI_GLOBAL_RULES] = _with_runtime_addendum(banner + agents, gemini, GEMINI_MD)
     return out
+
+
+def _with_runtime_addendum(contract: str, wrapper: str, wrapper_path: Path) -> str:
+    addendum = relocate_markdown_links(_without_local_import(wrapper), wrapper_path.parent)
+    if not addendum:
+        return contract.rstrip("\n") + "\n"
+    return contract + "\n\n" + addendum + "\n"
 
 
 def materialize_global_rulebook_artifacts(dry: bool) -> list[str]:
@@ -716,7 +745,17 @@ def retired_skill_artifact_paths(runtime: str) -> tuple[Path, ...]:
     }
     if runtime not in roots:
         raise ValueError(f"unknown generated-skill runtime: {runtime}")
-    return tuple(roots[runtime] / name / "SKILL.md" for name in sorted(RETIRED_GENERATED_SKILLS))
+    paths = [roots[runtime] / name / "SKILL.md" for name in sorted(RETIRED_GENERATED_SKILLS)]
+    for name, siblings in sorted(RETIRED_SKILL_SIBLINGS.items()):
+        paths += [roots[runtime] / name / sibling for sibling in siblings]
+    if runtime == "claude":
+        paths += [COMMANDS_DIR / f"{name}.md" for name in sorted(RETIRED_COMMANDS)]
+    if runtime == "codex":
+        paths += [
+            roots[runtime] / f"source-command-{name}" / "SKILL.md"
+            for name in sorted(RETIRED_COMMANDS)
+        ]
+    return tuple(paths)
 
 
 def materialize_retired_skill_artifacts(runtime: str, dry: bool) -> list[str]:
@@ -730,6 +769,9 @@ def materialize_retired_skill_artifacts(runtime: str, dry: bool) -> list[str]:
             if not path.is_file():
                 raise RuntimeError(f"retired generated target is not a file: {path}")
             path.unlink()
+            # Remove the skill directory only when the exact prune left it empty.
+            if path.parent.name != COMMANDS_DIR.name and not any(path.parent.iterdir()):
+                path.parent.rmdir()
     return actions
 
 
@@ -970,7 +1012,7 @@ def detect_mcp_drift() -> list[str]:
         ):
             drift.append(
                 f"{rel}: diverged from canonical mcp_registry.json — "
-                "run /sync-agent-stubs to regenerate"
+                "run snippets/sync_agent_stubs.py to regenerate"
             )
     return drift
 
@@ -1078,6 +1120,46 @@ def semantic_documents() -> list[Path]:
     return [path for path in docs if path.exists()]
 
 
+def detect_frontier_cliff_drift(
+    frontier: Path | None = None,
+    *,
+    today: date | None = None,
+    require_current: bool = True,
+) -> list[str]:
+    """Check Next review and structured pricing/deprecation cliff dates in model-frontier."""
+    target = frontier if frontier is not None else PROCEDURES_DIR / "model-frontier.REFERENCE.md"
+    if not target.exists():
+        return []
+    current_day = today if today is not None else date.today()
+    text = target.read_text(encoding="utf-8", errors="replace")
+    findings: list[str] = []
+    match = re.search(r"Next review:\s*(\d{4}-\d{2}-\d{2})", text)
+    if not match:
+        findings.append(f"{target}: missing machine-checkable Next review date")
+    elif require_current and date.fromisoformat(match.group(1)) < current_day:
+        findings.append(f"{target}: model frontier review is expired ({match.group(1)})")
+
+    if require_current:
+        for line_no, line in enumerate(text.splitlines(), 1):
+            if line.startswith("| `"):
+                for m in re.finditer(r"\b(?:thru|through|until)\s+(\d{4}-\d{2}-\d{2})\b", line, re.IGNORECASE):
+                    cliff = date.fromisoformat(m.group(1))
+                    if cliff < current_day:
+                        model = line.split("|", 2)[1].strip().strip("`")
+                        findings.append(
+                            f"{target}:{line_no}: model frontier cliff expired for {model} ({m.group(0)})"
+                        )
+            for m in re.finditer(r"<!--\s*(?:cliff|review-by)\s*:\s*(\d{4}-\d{2}-\d{2})([^>]*)-->", line, re.IGNORECASE):
+                cliff = date.fromisoformat(m.group(1))
+                if cliff <= current_day:
+                    note = m.group(2).strip()
+                    suffix = f" ({note})" if note else ""
+                    findings.append(
+                        f"{target}:{line_no}: model frontier cliff expired on {m.group(1)}{suffix}"
+                    )
+    return findings
+
+
 def detect_semantic_drift(
     docs: list[Path] | None = None, *, root_doc: Path = GLOBAL_MD,
     require_current_frontier: bool = False,
@@ -1148,14 +1230,7 @@ def detect_semantic_drift(
             if not resolved.exists():
                 findings.append(f"{path}: missing backticked procedure target {target!r}")
 
-    frontier = PROCEDURES_DIR / "model-frontier.REFERENCE.md"
-    if frontier.exists():
-        text = frontier.read_text(encoding="utf-8", errors="replace")
-        match = re.search(r"Next review:\s*(\d{4}-\d{2}-\d{2})", text)
-        if not match:
-            findings.append(f"{frontier}: missing machine-checkable Next review date")
-        elif require_current_frontier and date.fromisoformat(match.group(1)) < date.today():
-            findings.append(f"{frontier}: model frontier review is expired")
+    findings.extend(detect_frontier_cliff_drift(require_current=require_current_frontier))
     return findings
 
 
@@ -1202,7 +1277,7 @@ def detect_gemini_drift() -> list[str]:
     if _norm(updated) != _norm(current):
         return [
             "GEMINI.md: routing marker is not the compact procedure-catalog pointer — run "
-            "/sync-agent-stubs to regenerate"
+            "snippets/sync_agent_stubs.py to regenerate"
         ]
     return []
 
@@ -1281,7 +1356,7 @@ def build_guide_sections() -> dict[str, str]:
     if unwired:
         projects += (
             "\n\n_Not wired (no `AGENTS.md`, so project-specific guidance is missing — run "
-            "`/sync-agent-stubs` after adding one): "
+            "`snippets/sync_agent_stubs.py` after adding one): "
             + ", ".join(f"`{n}`" for n in unwired)
             + "._"
         )
@@ -1342,7 +1417,7 @@ def detect_guide_drift() -> list[str]:
         return [f"AGENTS_GUIDE.md: {exc}"]
     if _norm(updated) != _norm(current):
         return [
-            "AGENTS_GUIDE.md: inventory tables stale vs filesystem — run /sync-agent-stubs to regenerate"
+            "AGENTS_GUIDE.md: inventory tables stale vs filesystem — run snippets/sync_agent_stubs.py to regenerate"
         ]
     return []
 
@@ -1638,7 +1713,7 @@ def main() -> None:
         print("\nno content drift detected.")
     freshness = detect_semantic_drift(docs=[], require_current_frontier=True)
     for warning in freshness:
-        if "review is expired" in warning:
+        if "review is expired" in warning or "cliff expired" in warning:
             if "--require-current-frontier" in sys.argv:
                 drift.append(warning)
                 print(f"  ! {warning}")

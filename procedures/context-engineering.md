@@ -23,7 +23,7 @@ Read [context-engineering.REFERENCE.md](context-engineering.REFERENCE.md) when p
 
 ## Placement
 
-- Put cross-task invariants and bounded initiative in the always-loaded global contract. Put product identity and improvement priorities in the local project rulebook; keep this repository’s global source (`GLOBAL.md`) separate from its own `AGENTS.md`.
+- Put only authority, secret, and live-state rules and owner-only preferences in the always-loaded global contract; a budget test caps it, and new text there needs evidence under the registered prune rule. Put product identity and improvement priorities in the local project rulebook; keep this repository’s global source (`GLOBAL.md`) separate from its own `AGENTS.md`.
 - Put repo purpose, exact commands, state ownership, data boundaries, and codebase-specific traps in the closest project or subtree rulebook.
 - Keep runtime wrappers to imports and runtime-only mechanics.
 - Put reusable workflows in skills. Keep the skill body to its decision flow and load detailed references only when needed.

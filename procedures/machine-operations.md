@@ -43,3 +43,7 @@ For local development verification of such a project:
 - Before launch, establish ownership of the test process, its child processes, and listener, plus a cleanup path that runs on success, failure, and interruption. Keep the test under task supervision; do not install a service, auto-restart job, or detached persistent server.
 - Immediately when verification ends, terminate the test server and its children and verify that their listeners are closed. A browser tab closing or a test command exiting is not proof that the server stopped. If cleanup fails, report the remaining resource and resolve it before claiming completion; never hand a test URL to the user as the operational application.
 - If a duplicate is discovered, stop any task-owned test instance and verify cleanup. For an unrelated process, inspect ownership and report the conflict before any action requiring additional authority. Do not delete or merge divergent user state as incidental cleanup.
+
+## Credential-safe logs
+
+For a new or changed network call, webhook, or LLM transport, keep credentials out of logs, exceptions, and diagnostics with [log redaction](machine-operations.REDACTION.md).
