@@ -15,8 +15,8 @@ ROOT = Path(__file__).resolve().parents[1]
 
 MAX_CONTRACT_BYTES = 2_200
 MAX_WRAPPER_BYTES = 400
-MAX_GLOBAL_SKILLS = 10
-MAX_LISTING_BYTES = 2_400
+MAX_GLOBAL_SKILLS = 8
+MAX_LISTING_BYTES = 2_000
 
 
 def test_global_contract_stays_inside_its_byte_budget() -> None:
@@ -37,4 +37,19 @@ def test_global_skill_listing_stays_inside_its_budget() -> None:
 
 def test_retired_skills_do_not_return_without_leaving_the_retired_list() -> None:
     assert not set(s.OUR_SKILLS) & set(s.RETIRED_GENERATED_SKILLS)
+    assert not set(s.OUR_SKILLS) & set(s.PROJECT_SKILLS)
     assert not set(s.COMMAND_SOURCES) & set(s.RETIRED_COMMANDS)
+
+
+def test_project_skill_is_generated_only_into_its_project(tmp_path, monkeypatch) -> None:
+    monkeypatch.setattr(s, "PROJECT_ROOT", tmp_path)
+    monkeypatch.setattr(s, "SKILLS_DIR", tmp_path / "global-skills")
+    monkeypatch.setattr(s, "PROJECT_SKILLS", {"chisle": ("alpha", "absent")})
+    (tmp_path / "alpha").mkdir()
+
+    artifacts = s.build_claude_artifacts()
+
+    target = tmp_path / "alpha" / ".claude" / "skills" / "chisle" / "SKILL.md"
+    assert artifacts[target].startswith("---\nname: chisle\n")
+    assert not any("absent" in path.parts for path in artifacts)
+    assert tmp_path / "global-skills" / "chisle" / "SKILL.md" not in artifacts

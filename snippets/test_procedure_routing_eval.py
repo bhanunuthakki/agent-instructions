@@ -39,7 +39,7 @@ def test_corpus_is_valid_and_uses_known_procedures() -> None:
     catalog = routing.load_procedure_catalog(ROOT)
     cases = routing.load_cases(CASES_PATH, known_procedures=set(catalog))
 
-    assert len(cases) == 33
+    assert len(cases) == 32
     assert len({case.case_id for case in cases}) == len(cases)
     assert any(not case.required_procedures for case in cases)
     assert any(case.should_clarify for case in cases)
@@ -73,7 +73,6 @@ def test_substantive_routes_allow_proactive_delegation_and_tiny_work_does_not() 
         "shorten-agent-rules",
         "add-application-llm-call",
         "choose-observability-vendor",
-        "explicit-deep-interview",
         "material-frontend-change",
         "add-external-api",
         "confirm-external-publication",

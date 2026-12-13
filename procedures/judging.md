@@ -9,7 +9,7 @@ Use the global meanings in `DEFINITIONS.md`. Review tiers describe rigor, not mo
 task begins with deterministic evidence; judgment adds coverage only where the oracle is incomplete.
 Infrastructure, schema, evidence, provider, or budget failure produces `HOLD` or `ABSTAIN`.
 J0-J3 does not classify task size or decide whether to ask the user a question; clarification
-economics belongs to `grill-me` and `agent-operations`. Application model comparison and promotion
+economics belongs to `agent-operations`. Application model comparison and promotion
 belong to `llm-ops`, even when that evaluation itself uses a governed Judge.
 
 ## Rigor budget

@@ -27,15 +27,13 @@ Ordinary personal work uses direct evidence and the applicable repository checks
 ## Skills — say the trigger, the agent does the thing
 
 <!-- BEGIN:skills -->
-**10 shared skills** — say the trigger, the agent runs the procedure.
+**8 shared skills** — say the trigger, the agent runs the procedure.
 
 | Skill | What it does |
 |---|---|
 | **agent-operations** | Dispatch bounded workers or coordinate shared worktrees, resources, capability roles, /arena bakeoffs, /swarm fan-out, /show-me-your-work trails, and… |
-| **chisle** | Apply the requested persistent efficiency modifier to a code chat. |
 | **cleanup** | Clean up session resources and redundant history, retaining only what is needed for reconstruction. |
 | **context-engineering** | Audit or rewrite AGENTS.md, CLAUDE.md, GEMINI.md, prompts, skills, tool schemas, or memory placement. |
-| **grill-me** | Resolve load-bearing product unknowns before building or deciding, or deepen a prompt via /sharpen. |
 | **judging** | Govern explicit Judge, Critic, evaluation-suite, or consequential incomplete-oracle review work through proportional evidence tiers, independence rul… |
 | **llm-ops** | Govern application LLM calls via one entry point, purpose-based routing, schema validation, attributable fallbacks, cost/latency logging, and represe… |
 | **machine-operations** | Resolve this machine's approved credential source and client before OpenRouter or Linear operations, or the live host authority before cross-machine… |
@@ -68,9 +66,9 @@ No generated audit agents. Use the runtime's general-purpose worker through `age
 ## Procedures — the tool-neutral export
 
 <!-- BEGIN:procedures -->
-**25 files** in `procedures/` — the **canonical, tool-neutral source**. `sync_agent_stubs.py` generates 10 shared Claude, Codex, and Antigravity skills FROM these, so every runtime reads the same markdown Claude runs:
+**24 files** in `procedures/` — the **canonical, tool-neutral source**. `sync_agent_stubs.py` generates 8 shared Claude, Codex, and Antigravity skills FROM these, so every runtime reads the same markdown Claude runs:
 
-`INDEX.md`, `agent-operations.ARENA.md`, `agent-operations.SCHEDULING.md`, `agent-operations.md`, `chisle.md`, `cleanup.STORAGE-REFERENCE.md`, `cleanup.STORAGE.md`, `cleanup.md`, `context-engineering.REFERENCE.md`, `context-engineering.md`, `grill-me.md`, `judging.EVALS.md`, `judging.REFERENCE.md`, `judging.md`, `llm-ops.CONTRACTS.md`, `llm-ops.EVALS.md`, `llm-ops.FLEET.md`, `llm-ops.TRANSPORTS.md`, `llm-ops.md`, `machine-operations.REDACTION.md`, `machine-operations.md`, `model-frontier.REFERENCE.md`, `model-frontier.REFRESH.md`, `model-frontier.md`, `socratic-tutor.md`
+`INDEX.md`, `agent-operations.ARENA.md`, `agent-operations.SCHEDULING.md`, `agent-operations.md`, `chisle.md`, `cleanup.STORAGE-REFERENCE.md`, `cleanup.STORAGE.md`, `cleanup.md`, `context-engineering.REFERENCE.md`, `context-engineering.md`, `judging.EVALS.md`, `judging.REFERENCE.md`, `judging.md`, `llm-ops.CONTRACTS.md`, `llm-ops.EVALS.md`, `llm-ops.FLEET.md`, `llm-ops.TRANSPORTS.md`, `llm-ops.md`, `machine-operations.REDACTION.md`, `machine-operations.md`, `model-frontier.REFERENCE.md`, `model-frontier.REFRESH.md`, `model-frontier.md`, `socratic-tutor.md`
 <!-- END:procedures -->
 
 ## Projects under the rulebook

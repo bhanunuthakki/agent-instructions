@@ -84,3 +84,11 @@ now caps the contract size, the global skill count, and the skill listing size.
 
 The final contract is smaller than the tested **pruned** contract and larger than **none**. It
 was not run as a fourth condition.
+
+## Owner decisions (2026-12-13)
+
+- `chisle`: one project uses it. It is now a project skill for that project (`PROJECT_SKILLS`).
+- `grill-me`: deleted, with the owner's approval.
+- `judging` and the reporting paragraph: kept.
+
+The global layer is now 8 skills. The budget test caps it there.

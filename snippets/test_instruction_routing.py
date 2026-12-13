@@ -54,20 +54,15 @@ def test_operations_owns_resource_handoff_and_truthful_closure() -> None:
     assert "applies the global completion contract" in operations
 
 
-def test_clarification_and_shortcut_have_one_detailed_owner() -> None:
-    grill = _text("procedures/grill-me.md")
+def test_fanout_clarification_is_not_a_rigor_tier() -> None:
     operations = _text("procedures/agent-operations.md")
-    assert "Lightweight clarification" in grill and "Deep interview" in grill
-    assert "explicitly invokes `/grill-me`" in grill
     assert "not a universal receipt or another rigor tier" in operations
 
 
 def test_evidence_maturity_and_effort_axes_do_not_collapse() -> None:
     judging = _text("procedures/judging.md")
-    grill = _text("procedures/grill-me.md")
     assert "Review tiers describe rigor" in judging
-    assert "Lightweight clarification" in grill
-    assert "quick reversible iteration" not in "\n".join((judging, grill))
+    assert "quick reversible iteration" not in judging
 
 
 def test_llm_eval_depth_and_open_weight_economics_are_stage_aware() -> None:
@@ -82,7 +77,6 @@ def test_llm_eval_depth_and_open_weight_economics_are_stage_aware() -> None:
 def test_representative_route_matrix_is_complete() -> None:
     # Decision trajectories, not prose snapshots. Each expected owner must exist.
     cases = {
-        "underspecified-product-goal": "grill-me",
         "short-answer-prevents-fanout": "agent-operations",
         "experimental-personal-llm": "llm-ops",
         "cheaper-model-promotion": "model-frontier",
