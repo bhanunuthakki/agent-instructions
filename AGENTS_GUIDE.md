@@ -57,11 +57,10 @@ No generated audit agents. Use the runtime's general-purpose worker through `age
 ## Projects under the rulebook
 
 <!-- BEGIN:projects -->
-**13 projects** in the discovered population. Present rulebooks layer local `AGENTS.md` on the global core:
+**12 projects** in the discovered population. Present rulebooks layer local `AGENTS.md` on the global core:
 
 | Project | Rulebook files present |
 |---|---|
-| simplify_agent_instructions | AGENTS.md, CLAUDE.md, GEMINI.md |
 | agent-instructions | AGENTS.md, CLAUDE.md, GEMINI.md |
 | angel-memos | AGENTS.md, CLAUDE.md, GEMINI.md |
 | bhanu-resume-system | AGENTS.md, CLAUDE.md, GEMINI.md |

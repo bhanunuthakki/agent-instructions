@@ -146,3 +146,23 @@ def test_retired_project_skills_and_empty_retired_dirs_are_pruned(
     assert not empty_legacy.exists()
     assert sync.detect_retired_skill_artifact_drift("claude") == []
     assert sync.detect_retired_skill_artifact_drift("legacy-codex") == []
+
+
+def test_retired_symlink_unlinks_without_deleting_target_files(
+    tmp_path: Path, monkeypatch
+) -> None:
+    monkeypatch.setattr(sync, "LEGACY_CODEX_SKILLS_DIR", tmp_path / "legacy-codex")
+    target = tmp_path / "canonical-repo" / "ownership-disclosure-scan"
+    target.mkdir(parents=True)
+    target_skill = target / "SKILL.md"
+    target_skill.write_text("canonical skill", encoding="utf-8")
+
+    (tmp_path / "legacy-codex").mkdir()
+    link = tmp_path / "legacy-codex" / "ownership-disclosure-scan"
+    link.symlink_to(target)
+
+    assert sync.detect_retired_skill_artifact_drift("legacy-codex")
+    sync.materialize_retired_skill_artifacts("legacy-codex", dry=False)
+    assert not link.is_symlink() and not link.exists()
+    assert target_skill.read_text(encoding="utf-8") == "canonical skill"
+    assert sync.detect_retired_skill_artifact_drift("legacy-codex") == []

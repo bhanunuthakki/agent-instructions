@@ -762,6 +762,23 @@ def materialize_antigravity_skill_artifacts(dry: bool) -> list[str]:
 
 
 
+def retired_skill_symlinks(runtime: str) -> tuple[Path, ...]:
+    """Return retired skill entries that are symlinks (unlink the link, never traverse it)."""
+    roots = {
+        "claude": SKILLS_DIR,
+        "codex": CODEX_SKILLS_DIR,
+        "legacy-codex": LEGACY_CODEX_SKILLS_DIR,
+        "antigravity": ANTIGRAVITY_SKILLS_DIR,
+    }
+    if runtime not in roots:
+        raise ValueError(f"unknown generated-skill runtime: {runtime}")
+    return tuple(
+        roots[runtime] / name
+        for name in sorted(RETIRED_GENERATED_SKILLS)
+        if (roots[runtime] / name).is_symlink()
+    )
+
+
 def retired_skill_artifact_paths(runtime: str) -> tuple[Path, ...]:
     """Return the exact generated files a retirement is allowed to prune."""
     roots = {
@@ -772,15 +789,22 @@ def retired_skill_artifact_paths(runtime: str) -> tuple[Path, ...]:
     }
     if runtime not in roots:
         raise ValueError(f"unknown generated-skill runtime: {runtime}")
-    paths = [roots[runtime] / name / "SKILL.md" for name in sorted(RETIRED_GENERATED_SKILLS)]
+    paths = [
+        roots[runtime] / name / "SKILL.md"
+        for name in sorted(RETIRED_GENERATED_SKILLS)
+        if not (roots[runtime] / name).is_symlink()
+    ]
     for name, siblings in sorted(RETIRED_SKILL_SIBLINGS.items()):
-        paths += [roots[runtime] / name / sibling for sibling in siblings]
+        if not (roots[runtime] / name).is_symlink():
+            paths += [roots[runtime] / name / sibling for sibling in siblings]
     if runtime == "claude":
         paths += [COMMANDS_DIR / f"{name}.md" for name in sorted(RETIRED_COMMANDS)]
         for name, projects in sorted(RETIRED_PROJECT_SKILLS.items()):
             for project in projects:
                 if (PROJECT_ROOT / project).is_dir():
-                    paths.append(PROJECT_ROOT / project / ".claude" / "skills" / name / "SKILL.md")
+                    skill_dir = PROJECT_ROOT / project / ".claude" / "skills" / name
+                    if not skill_dir.is_symlink():
+                        paths.append(skill_dir / "SKILL.md")
     if runtime == "codex":
         paths += [
             roots[runtime] / f"source-command-{name}" / "SKILL.md"
@@ -789,7 +813,9 @@ def retired_skill_artifact_paths(runtime: str) -> tuple[Path, ...]:
         for name, projects in sorted(RETIRED_PROJECT_SKILLS.items()):
             for project in projects:
                 if (PROJECT_ROOT / project).is_dir():
-                    paths.append(PROJECT_ROOT / project / ".agents" / "skills" / name / "SKILL.md")
+                    skill_dir = PROJECT_ROOT / project / ".agents" / "skills" / name
+                    if not skill_dir.is_symlink():
+                        paths.append(skill_dir / "SKILL.md")
     return tuple(paths)
 
 
@@ -806,13 +832,13 @@ def retired_empty_skill_dirs(runtime: str) -> tuple[Path, ...]:
     dirs: list[Path] = []
     for name in sorted(RETIRED_GENERATED_SKILLS):
         d = roots[runtime] / name
-        if d.is_dir() and not any(d.iterdir()):
+        if d.is_dir() and not d.is_symlink() and not any(d.iterdir()):
             dirs.append(d)
     if runtime == "claude":
         for name, projects in sorted(RETIRED_PROJECT_SKILLS.items()):
             for project in projects:
                 d = PROJECT_ROOT / project / ".claude" / "skills" / name
-                if d.is_dir() and not any(d.iterdir()):
+                if d.is_dir() and not d.is_symlink() and not any(d.iterdir()):
                     dirs.append(d)
     return tuple(dirs)
 
@@ -820,6 +846,10 @@ def retired_empty_skill_dirs(runtime: str) -> tuple[Path, ...]:
 def materialize_retired_skill_artifacts(runtime: str, dry: bool) -> list[str]:
     """Prune only exact managed retired SKILL.md targets during synchronization."""
     actions: list[str] = []
+    for link in retired_skill_symlinks(runtime):
+        actions.append(f"unlink retired symlink {link}")
+        if not dry:
+            link.unlink()
     for path in retired_skill_artifact_paths(runtime):
         if not path.exists():
             continue
@@ -833,7 +863,7 @@ def materialize_retired_skill_artifacts(runtime: str, dry: bool) -> list[str]:
                 path.parent.rmdir()
     for d in retired_empty_skill_dirs(runtime):
         actions.append(f"remove empty retired dir {d}")
-        if not dry and d.is_dir() and not any(d.iterdir()):
+        if not dry and d.is_dir() and not d.is_symlink() and not any(d.iterdir()):
             d.rmdir()
     return actions
 
@@ -879,6 +909,10 @@ def detect_obsolete_skill_sibling_drift(runtime: str) -> list[str]:
 
 def detect_retired_skill_artifact_drift(runtime: str) -> list[str]:
     findings = [
+        f"{link}: RETIRED skill symlink still present — run sync to unlink"
+        for link in retired_skill_symlinks(runtime)
+    ]
+    findings += [
         f"{path}: RETIRED generated artifact still present — run sync to prune exact target"
         for path in retired_skill_artifact_paths(runtime)
         if path.exists()
