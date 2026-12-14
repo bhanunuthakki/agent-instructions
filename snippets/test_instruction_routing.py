@@ -59,19 +59,12 @@ def test_fanout_clarification_is_not_a_rigor_tier() -> None:
     assert "not a universal receipt or another rigor tier" in operations
 
 
-def test_evidence_maturity_and_effort_axes_do_not_collapse() -> None:
-    judging = _text("procedures/judging.md")
-    assert "Review tiers describe rigor" in judging
-    assert "quick reversible iteration" not in judging
-
-
 def test_llm_eval_depth_and_open_weight_economics_are_stage_aware() -> None:
-    evals = _text("procedures/llm-ops.EVALS.md")
-    frontier = _text("procedures/model-frontier.md")
-    assert all(label in evals for label in ("Exploration", "Recurring personal use", "External, commercial"))
-    assert "cannot promote a production model" in evals
-    assert "runtime/model/quantization/hardware tuple" in evals
-    assert "amortized hardware" in frontier
+    llm_ops = _text("procedures/llm-ops.md")
+    assert all(label in llm_ops for label in ("Exploration", "Recurring personal use", "External, commercial"))
+    assert "cannot promote a production model" in llm_ops
+    assert "runtime/model/quantization/hardware tuple" in llm_ops
+    assert "amortized hardware" in llm_ops
 
 
 def test_representative_route_matrix_is_complete() -> None:
@@ -79,8 +72,8 @@ def test_representative_route_matrix_is_complete() -> None:
     cases = {
         "short-answer-prevents-fanout": "agent-operations",
         "experimental-personal-llm": "llm-ops",
-        "cheaper-model-promotion": "model-frontier",
-        "independent-task-judgment": "judging",
+        "cheaper-model-promotion": "llm-ops",
+        "independent-task-judgment": "agent-operations",
         "historical-contract-conflict": "context-engineering",
         "credential-or-host-route": "machine-operations",
         "end-of-session": "cleanup",
