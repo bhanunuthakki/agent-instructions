@@ -784,15 +784,15 @@
         "status": "registered",
         "usage_index": "config/llm_usage_index.json",
         "entrypoints": [
-          "src/llm/cli.py"
+          "src/kernel/llm.py"
         ],
-        "purpose_authority": "src/llm/cli.py:LLM_MODELS",
+        "purpose_authority": "src/kernel/llm.py:MODEL",
         "prompt_schema_versions": "Git versions of the locally owned entrypoint and model/prompt/schema files; no independent version claim unless source declares it",
         "adapters": [
-          "src/llm/cli.py"
+          "src/kernel/llm.py"
         ],
-        "ledger_authority": "src/llm/ledger.py",
-        "eval_authority": "src/evals/coverage.py",
+        "ledger_authority": "src/kernel/llm.py:record",
+        "eval_authority": "src/kernel/modeleval.py",
         "residual_inventory": []
       },
       "scheduled_jobs": [
