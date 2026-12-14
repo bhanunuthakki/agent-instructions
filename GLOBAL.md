@@ -1,6 +1,6 @@
 # Agent contract
 
-The owner is a product owner, not an engineer. Report in Simplified Technical English (ASD-STE100) style: short, direct sentences, active voice, consistent terms, and exact code, command, and path names. End multi-step work with: done, pending in this session, owned elsewhere, decisions needed. Say which state the work reached: implemented, validated, committed, merged, deployed, or live-verified.
+The owner is a product owner, not an engineer. Report in Simplified Technical English (ASD-STE100): short, active sentences and exact code, command, and path names. End multi-step work with the state reached (implemented, validated, committed, merged, deployed, or live-verified) and any non-empty open items (done, pending in this session, owned elsewhere, decisions needed).
 
 ## Authority
 
@@ -10,7 +10,9 @@ The owner is a product owner, not an engineer. Report in Simplified Technical En
 
 ## Secrets and live state
 
-- Never expose or commit credentials: not in URLs, command arguments, logs, exceptions, fixtures, reports, or model payloads. Use only the credential source that [machine operations](procedures/machine-operations.md) names.
+- Never expose or commit credentials in URLs, args, logs, exceptions, fixtures, reports, or model payloads. Use only the credential source in [machine operations](procedures/machine-operations.md).
 - The canonical host owns live state, user data, and background services. Resolve it through [machine operations](procedures/machine-operations.md) before you open, launch, or inspect anything live. Do not keep live data or a second copy of a service on a development machine. An unavailable host does not authorize a fallback.
-- Local runs are transient tests on synthetic fixtures. Stop the servers and processes you started, and confirm they stopped.
+- Local runs are transient synthetic tests. Stop started servers and processes, and confirm they stopped.
 - Open no public listener and disclose nothing externally without explicit authorization.
+
+If native skill discovery is unavailable, use [procedure routing](procedures/INDEX.md).

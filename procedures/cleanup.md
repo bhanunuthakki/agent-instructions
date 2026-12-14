@@ -1,55 +1,16 @@
 ---
 name: cleanup
-description: Clean up session resources and redundant history, retaining only what is needed for reconstruction. Use for /cleanup or an end-of-session cleanup request.
+description: Clean up session-owned disposable files, worktrees, processes, and redundant storage while keeping what is needed for reconstruction.
 ---
 
-# Session cleanup
+# Session and storage cleanup
 
-`/cleanup` and `cleanup this session` authorize cleanup of disposable resources
-owned by this session across the tools and services it used. Use
-[storage rules](cleanup.STORAGE.md) for recovery rules.
+`/cleanup` and `cleanup this session` authorize deleting disposable resources owned by this session. Retain only the smallest set needed to reconstruct current work, user edits, required history, and open obligations. Never change another owner's retention policy or run production cleanup without explicit authority.
 
-Keep the smallest set needed to reconstruct current work, required history, and
-open obligations. A file does not need retention merely because it is unique,
-old, from a failed attempt, or part of a transcript. Retain information for a
-specific reconstruction need, rather than keeping every container that held it.
+## Checklist
 
-1. Use session history and native inventories to identify owned files, worktrees,
-   workers, temporary monitors, browser tabs, and service artifacts. Inspect the
-   relevant locations. Ownership and content determine scope; age, directory
-   names, and clean Git status alone do not.
-2. Stop temporary session-owned consumers before removing their resources.
-   Keep requested persistent monitors, shared services, and active work.
-   Resolve host authority before remote operations.
-3. Reuse canonical sources and existing recovery copies. Preserve only missing
-   decisions, preferences, user edits, source evidence, and failure details needed
-   to reconstruct or resume the work. Consolidate these into their existing owner
-   when necessary. Verify that retained sources and references are available.
-   Avoid a fresh archive when the retained set already meets the need. For
-   Windows/Mac artifacts, retain the payload on its canonical host and a reference
-   on the other host. Reuse an existing index; do not copy remote content to prove
-   it exists. Verify the survivor and repair references before retiring a duplicate.
-4. Remove redundant notes, completed plans, duplicate exports, rebuildable caches,
-   and disposable test output through their owning interface. Close temporary
-   session tabs. Use native worktree lifecycle tools after checking tracked,
-   untracked, ignored, and unpushed work and installed-path dependencies. Preserve
-   necessary changes or inputs once; retire their redundant checkout afterward.
-   Branch retirement is a separate action under its owning authority.
-5. Apply the same reconstruction rule to session transcripts and service history.
-   They have no blanket retention exemption. Retire session-owned redundant
-   records through supported interfaces when their necessary information survives.
-   Keep records required by an explicit recovery, audit, or retention policy.
-   Account-wide history deletion and unrelated user work remain outside scope.
-6. Execute confirmed disposable cleanup without another approval request. Isolate
-   an unknown or inaccessible target; continue independent cleanup. A meaningful
-   hold needs a concrete missing reconstruction input, active dependency, or
-   governing policy. Report that gap and how to resolve it. Follow required native
-   confirmations; do not bypass them or edit service databases directly.
-7. Verify removed paths, stopped processes/listeners, worktree registration, and
-   retained references as applicable. Report removals, the reconstruction set,
-   and unresolved scope. Do not create a cleanup catalog, log, or backup without
-   a distinct need. Say when no session-owned resource exists.
-
-This instruction does not authorize production cleanup or changes to another
-owner's retention policy. A request to update cleanup policy does not itself
-execute a cleanup sweep.
+1. **Stop session-owned consumers first:** terminate temporary servers, background workers, and task-owned monitors before removing their files, and verify listeners closed. Keep user-requested persistent monitors, shared services, and active work.
+2. **Worktrees:** never retire a worktree from its branch name, detached HEAD, or clean `git status` alone. Cross-check `git worktree list` against unmerged commits, untracked/ignored work, installed-path dependencies, and active or pinned sessions. Preserve unique edits once, then remove redundant checkouts via native worktree tools. Branch deletion is a separate action.
+3. **Cross-machine & cloud storage:** canonical payloads stay on their owning host; the peer host keeps only a reference or existing index (do not download remote payloads to verify them). Never `rm` Google Drive synced placeholders directly—use the provider's space-release action so remote recovery copies are not deleted.
+4. **Databases, backups & caches:** use native database snapshot APIs, verify the canonical survivor and repair references before retiring duplicates, and isolate unknown or access-denied targets rather than blocking unrelated cleanup.
+5. **Verify and report:** confirm removed paths, closed listeners, and retained references. Do not create an extra cleanup catalog, log, or backup archive without a distinct need.

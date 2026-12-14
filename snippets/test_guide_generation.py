@@ -33,20 +33,6 @@ def _body_without_link_targets(text: str) -> str:
 MARKER_KEYS = ("skills", "commands", "agents", "procedures", "projects")
 
 
-def test_guide_keeps_registered_absent_projects_explicit(tmp_path, monkeypatch):
-    root = tmp_path / "instruction-source"
-    (root / "config").mkdir(parents=True)
-    (root / "AGENTS.md").write_text("# Local rules")
-    (root / "config" / "workspace_reconstruction.json").write_text(json.dumps({
-        "projects": [{"id": "registered-absent"}],
-    }))
-    monkeypatch.setattr(s, "ROOT_REPO", root)
-    monkeypatch.setattr(s, "project_dirs", lambda: [])
-    projects = s.build_guide_sections()["projects"]
-    assert "| instruction-source | AGENTS.md |" in projects
-    assert "| registered-absent | Not installed on this host" in projects
-
-
 def test_hook_probe_marks_project_as_safe_for_sandboxed_runtimes(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
@@ -96,9 +82,6 @@ def test_global_runtime_rulebooks_are_generated_from_canonical_sources() -> None
         assert local_agents not in artifact
         assert "@AGENTS.md" not in artifact
         assert "@./AGENTS.md" not in artifact
-        assert "## Interface" not in artifact
-    assert "## Interface" in local_agents
-    assert s.project_agent_contract.check_repo(s.ROOT_REPO).ok
     assert "Generated from" in artifacts[s.CLAUDE_GLOBAL_RULES]
     assert "Generated from" in artifacts[s.GEMINI_GLOBAL_RULES]
     assert str((s.PROCEDURES_DIR / "INDEX.md").resolve()) in artifacts[
@@ -118,7 +101,6 @@ def test_mac_bootstrap_uses_the_clone_and_home_directories() -> None:
         'PROJECT_ROOT=${BHANU_DEVELOPER_ROOT:-"$(dirname "$ROOT_REPO")"}' in bootstrap
     )
     assert 'for PROJECT_DIR in "$PROJECT_ROOT"/*' in bootstrap
-    assert "project_agent_contract.py" in bootstrap
     assert "--check --artifacts-only" in bootstrap
     assert "BHANU_SCRATCH_ROOT" not in bootstrap
     assert "C:" + "/" + "Users/" not in bootstrap
@@ -154,7 +136,6 @@ def test_shared_hook_is_the_only_owner_of_global_instruction_gate() -> None:
         )
         == 1
     )
-    assert '--check-project-portability "$root"' in shared
     earnings_hook = s.SCRATCH / "earnings-summary" / ".githooks" / "pre-push"
     if earnings_hook.exists():
         assert "sync_agent_stubs.py" not in earnings_hook.read_text(encoding="utf-8")
@@ -430,7 +411,7 @@ def test_semantic_linter_rejects_missing_backticked_procedure(tmp_path: Path) ->
 def test_frontier_expiry_is_checked_with_explicit_artifact_docs(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    frontier = tmp_path / "model-frontier.REFERENCE.md"
+    frontier = tmp_path / "llm-ops.REFERENCE.md"
     frontier.write_text("Next review: 2000-01-01.\n", encoding="utf-8")
     doc = tmp_path / "AGENTS.md"
     doc.write_text("# Rules\n", encoding="utf-8")
@@ -442,7 +423,7 @@ def test_frontier_expiry_is_checked_with_explicit_artifact_docs(
 
 
 def test_model_frontier_review_date_matches_near_term_refresh_gate() -> None:
-    frontier = (s.PROCEDURES_DIR / "model-frontier.REFERENCE.md").read_text(
+    frontier = (s.PROCEDURES_DIR / "llm-ops.REFERENCE.md").read_text(
         encoding="utf-8"
     )
     import re
@@ -455,7 +436,7 @@ def test_model_frontier_review_date_matches_near_term_refresh_gate() -> None:
 
 
 def test_model_frontier_prices_match_blended_cost_and_sort_order() -> None:
-    frontier = (s.PROCEDURES_DIR / "model-frontier.REFERENCE.md").read_text(
+    frontier = (s.PROCEDURES_DIR / "llm-ops.REFERENCE.md").read_text(
         encoding="utf-8"
     )
     rows: list[tuple[str, float, float, float]] = []
@@ -530,24 +511,6 @@ def test_unmanaged_command_artifacts_are_orphans(tmp_path: Path) -> None:
     )
     findings = s.detect_command_orphans(commands, skills)
     assert len(findings) == 2
-
-
-def test_global_definition_override_is_semantic_drift_in_legacy_format(
-    tmp_path: Path,
-) -> None:
-    root = tmp_path / "DEFINITIONS.md"
-    child = tmp_path / "project" / "DEFINITIONS.md"
-    child.parent.mkdir()
-    root.write_text(
-        "# Definitions\n\n## Judge Verdict\n\n**Definition.** Typed review result.\n",
-        encoding="utf-8",
-    )
-    child.write_text(
-        "# Definitions\n\n## Enums\n\n- **Judge Verdict** — another meaning.\n",
-        encoding="utf-8",
-    )
-    findings = s.detect_definition_override_drift(root, [child])
-    assert any("override" in finding for finding in findings)
 
 
 def _synthetic_guide() -> str:
@@ -630,20 +593,6 @@ def test_project_discovery_checks_unwired_projects_too() -> None:
         and child.resolve() != s.ROOT_REPO.resolve()
     }
     assert set(s.project_dirs()) == expected
-
-
-def test_interface_authority_audit_surfaces_legacy_projects_without_sync_drift(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    project = tmp_path / "legacy-ui"
-    project.mkdir()
-    (project / "frontend").mkdir()
-    (project / "AGENTS.md").write_text("# Rules\n", encoding="utf-8")
-    monkeypatch.setattr(s, "project_dirs", lambda: [project])
-
-    assert s.interface_authority_warnings() == [
-        "legacy-ui: missing ## Interface authority block"
-    ]
 
 
 def test_demo_sandbox_is_preserved_but_excluded_from_active_projects() -> None:
@@ -737,33 +686,6 @@ def test_generated_project_wrappers_are_import_only() -> None:
     assert s.GEMINI_STUB == "# Gemini\n\n@./AGENTS.md\n"
 
 
-def test_sync_regenerates_gemini_before_exporting_global_rulebooks(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """A global Gemini rulebook must include the current generated trigger table."""
-    calls: list[str] = []
-
-    monkeypatch.setattr(s.sys, "argv", ["sync_agent_stubs.py", "--artifacts-only"])
-    monkeypatch.setattr(s, "materialize_claude_artifacts", lambda _dry: [])
-    monkeypatch.setattr(s, "materialize_codex_skill_artifacts", lambda _dry: [])
-    monkeypatch.setattr(s, "materialize_antigravity_skill_artifacts", lambda _dry: [])
-    monkeypatch.setattr(
-        s,
-        "materialize_gemini_triggers",
-        lambda _dry: calls.append("gemini") or [],
-    )
-    monkeypatch.setattr(
-        s,
-        "materialize_global_rulebook_artifacts",
-        lambda _dry: calls.append("global") or [],
-    )
-    monkeypatch.setattr(s, "materialize_mcp_configs", lambda _dry: [])
-
-    s.main()
-
-    assert calls == ["gemini", "global"]
-
-
 def test_legacy_generated_wrapper_is_refreshable(tmp_path: Path) -> None:
     wrapper = tmp_path / "CLAUDE.md"
     wrapper.write_text(
@@ -785,67 +707,6 @@ def test_claude_artifacts_cover_skills_and_generate_no_agents() -> None:
     assert not any(path.parent == s.AGENTS_DIR for path in arts)
     assert s.COMMANDS_DIR / "harden.md" not in arts
     assert all(content.strip() for content in arts.values())
-
-
-def test_agent_routing_uses_capability_roles_not_provider_labels() -> None:
-    procedure = (s.PROCEDURES_DIR / "agent-operations.md").read_text(encoding="utf-8")
-    for role in (
-        "mechanical-worker",
-        "implementation-worker",
-        "blocking-specialist",
-        "frontier-synthesizer",
-    ):
-        assert role in procedure
-    for provider_label in (
-        "Claude",
-        "Codex",
-        "Gemini",
-        "Opus",
-        "Fable",
-        "Sol",
-    ):
-        assert provider_label not in procedure
-    assert "capability receipt" in procedure
-    assert "least expensive currently evaluated model" in procedure
-    assert "Cost optimization applies to execution workers" in procedure
-    assert "benefit exceeds coordination cost" in procedure or "benefit exceeds" in procedure
-    assert "do not add a delegation ceremony" in procedure
-    assert "final verification" in procedure
-    assert "user input" in procedure and "phase transition" in procedure
-
-
-def test_frontier_orchestration_and_judging_have_one_model_mapping_owner() -> None:
-    root = s.GLOBAL_MD.read_text(encoding="utf-8")
-    operations = (s.PROCEDURES_DIR / "agent-operations.md").read_text(encoding="utf-8")
-    judging = (s.PROCEDURES_DIR / "judging.md").read_text(encoding="utf-8")
-    frontier = (s.PROCEDURES_DIR / "model-frontier.REFERENCE.md").read_text(
-        encoding="utf-8"
-    )
-
-    assert "Cost optimization applies to execution workers" in operations
-    assert "do not down-tier blocking judgment to save execution cost" in judging
-    assert "config/judge_route.json" in judging
-    assert "`gpt-6-astra` and `claude-fable-5-1`" in frontier
-    for shared in (root, operations, judging):
-        assert "gpt-6-astra" not in shared
-        assert "claude-fable-5-1" not in shared
-
-
-def test_shared_scheduling_reference_has_no_project_specific_windows() -> None:
-    reference = (s.PROCEDURES_DIR / "agent-operations.SCHEDULING.md").read_text(
-        encoding="utf-8"
-    )
-    for stale in (
-        "earnings-summary",
-        "03:00",
-        "04:00",
-        "6–7 hours",
-        "Claude",
-        "Codex",
-    ):
-        assert stale not in reference
-    assert "project registry" in reference
-    assert "interactive reserve" in reference
 
 
 def test_context_engineering_requires_dispositions_and_representative_routes() -> None:
@@ -872,14 +733,12 @@ def test_claude_artifacts_preserve_source_body_and_link_owners() -> None:
         src = s.PROCEDURES_DIR / f"{name}.md"
         if src.exists():
             assert _body_without_link_targets(arts[s.SKILLS_DIR / name / "SKILL.md"]) == _body_without_link_targets(src.read_text())
-    ref = s.PROCEDURES_DIR / "model-frontier.REFERENCE.md"
-    if (
-        ref.exists()
-    ):  # sibling: flattened in procedures/, nested under the skill in ~/.claude
-        assert arts[s.SKILLS_DIR / "model-frontier" / ref.name] == ref.read_text(
+    ref = s.PROCEDURES_DIR / "llm-ops.REFERENCE.md"
+    if ref.exists():
+        assert arts[s.SKILLS_DIR / "llm-ops" / ref.name] == ref.read_text(
             encoding="utf-8", errors="replace"
         )
-        assert s.SKILLS_DIR / "model-frontier" / "REFERENCE.md" not in arts
+        assert s.SKILLS_DIR / "llm-ops" / "REFERENCE.md" not in arts
 
 
 def test_codex_skill_artifacts_preserve_source_body_and_link_owners() -> None:
@@ -889,11 +748,11 @@ def test_codex_skill_artifacts_preserve_source_body_and_link_owners() -> None:
         if src.exists():
             target = s.CODEX_SKILLS_DIR / name / "SKILL.md"
             assert _body_without_link_targets(arts[target]) == _body_without_link_targets(src.read_text())
-    ref = s.PROCEDURES_DIR / "model-frontier.REFERENCE.md"
+    ref = s.PROCEDURES_DIR / "llm-ops.REFERENCE.md"
     if ref.exists():
-        target = s.CODEX_SKILLS_DIR / "model-frontier" / ref.name
+        target = s.CODEX_SKILLS_DIR / "llm-ops" / ref.name
         assert arts[target] == ref.read_text(encoding="utf-8", errors="replace")
-        assert s.CODEX_SKILLS_DIR / "model-frontier" / "REFERENCE.md" not in arts
+        assert s.CODEX_SKILLS_DIR / "llm-ops" / "REFERENCE.md" not in arts
 
 
 def test_antigravity_skill_artifacts_preserve_source_except_link_targets() -> (
@@ -906,11 +765,11 @@ def test_antigravity_skill_artifacts_preserve_source_except_link_targets() -> (
             target = s.ANTIGRAVITY_SKILLS_DIR / name / "SKILL.md"
             expected = src.read_text(encoding="utf-8", errors="replace")
             assert _body_without_link_targets(arts[target]) == _body_without_link_targets(expected)
-    ref = s.PROCEDURES_DIR / "context-engineering.REFERENCE.md"
+    ref = s.PROCEDURES_DIR / "llm-ops.REFERENCE.md"
     if ref.exists():
-        target = s.ANTIGRAVITY_SKILLS_DIR / "context-engineering" / ref.name
+        target = s.ANTIGRAVITY_SKILLS_DIR / "llm-ops" / ref.name
         assert arts[target] == ref.read_text(encoding="utf-8", errors="replace")
-        assert s.ANTIGRAVITY_SKILLS_DIR / "context-engineering" / "REFERENCE.md" not in arts
+        assert s.ANTIGRAVITY_SKILLS_DIR / "llm-ops" / "REFERENCE.md" not in arts
     assert (
         s.build_antigravity_skill_config()
         == json.dumps({"entries": [{"path": str(s.ANTIGRAVITY_SKILLS_DIR)}]}, indent=2)
@@ -922,11 +781,9 @@ def test_progressive_disclosure_skills_are_generated_for_both_runtimes() -> None
     names = {
         "agent-operations",
         "cleanup",
-        "context-engineering",
-        "judging",
         "llm-ops",
         "machine-operations",
-        "model-frontier",
+        "socratic-tutor",
     }
     assert names <= set(s.OUR_SKILLS)
     claude = s.build_claude_artifacts()
@@ -936,287 +793,6 @@ def test_progressive_disclosure_skills_are_generated_for_both_runtimes() -> None
         assert source.exists()
         assert s.SKILLS_DIR / name / "SKILL.md" in claude
         assert s.CODEX_SKILLS_DIR / name / "SKILL.md" in codex
-
-
-def test_frontend_quality_shadow_cases_cover_restraint_and_trajectories() -> None:
-    path = s.ROOT_REPO / "evals" / "frontend_quality" / "shadow_cases.json"
-    payload = json.loads(path.read_text(encoding="utf-8"))
-    assert payload["mode"] == "shadow"
-    assert "unproven" in payload["coverage_claim"]
-    assert {case["id"] for case in payload["restraint_pairs"]} == {
-        "container-economy",
-        "semantic-rail",
-        "type-economy",
-        "structural-list",
-        "subtitle-value",
-    }
-    assert {case["id"] for case in payload["task_trajectories"]} == {
-        "material-existing-redesign",
-        "small-visual-adjustment",
-        "greenfield-scaffold",
-        "nonvisual-frontend-behavior",
-        "unrunnable-preview",
-    }
-    for case in payload["restraint_pairs"]:
-        assert set(case) == {
-            "id",
-            "surface",
-            "variant_a",
-            "variant_b",
-            "expected_rubric",
-        }
-        assert case["expected_rubric"]["preferred_variant"] in {"a", "b"}
-    for case in payload["task_trajectories"]:
-        assert set(case) == {"id", "prompt", "expected_rubric"}
-        assert isinstance(case["expected_rubric"]["material"], bool)
-
-
-def test_frontend_quality_shadow_runner_has_a_schema_checked_dry_run(
-    capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
-) -> None:
-    runner_path = s.ROOT_REPO / "evals" / "frontend_quality" / "run_shadow_eval.py"
-    spec = spec_from_file_location("frontend_quality_shadow", runner_path)
-    assert spec and spec.loader
-    runner = module_from_spec(spec)
-    spec.loader.exec_module(runner)
-
-    valid = {
-        "case_id": "case",
-        "material": True,
-        "ux_hypothesis": "task first",
-        "rendered_evidence": "preview",
-        "reduction_pass": "removed a box",
-        "verification_gap": "none",
-        "verdict": "PASS",
-        "findings": [],
-        "contract_flags": ["baseline-render"],
-        "type": "task_trajectory",
-    }
-    assert runner.validate_response(valid, {"id": "case", "prompt": "x"}) == valid
-    advisory = {**valid, "verdict": "ADVISORY"}
-    assert runner.validate_response(advisory, {"id": "case", "prompt": "x"}) == advisory
-    with pytest.raises(ValueError, match="case case: invalid verdict"):
-        runner.validate_response(
-            {**valid, "verdict": "UNKNOWN"}, {"id": "case", "prompt": "x"}
-        )
-    with pytest.raises(ValueError, match="response schema"):
-        runner.validate_response({"case_id": "case"}, {"id": "case", "prompt": "x"})
-    pair = {
-        "id": "pair",
-        "surface": "test",
-        "variant_a": "a",
-        "variant_b": "b",
-        "expected_rubric": {
-            "preferred_variant": "a",
-            "variant_a_flags": [],
-            "variant_b_flags": ["decorative-accent"],
-        },
-    }
-    pair_response = {
-        "case_id": "pair",
-        "type": "restraint_pair",
-        "preferred_variant": "a",
-        "variant_a_flags": [],
-        "variant_b_flags": ["decorative-accent"],
-        "reason": "less clutter",
-    }
-    assert (
-        runner.score_case(pair, runner.validate_response(pair_response, pair))["status"]
-        == "MATCH"
-    )
-    pair_prompt = runner.prompt_for(pair)
-    trajectory_prompt = runner.prompt_for({"id": "case", "prompt": "x"})
-    assert "expected_rubric" not in pair_prompt
-    assert '"preferred_variant": "a"' not in pair_prompt
-    assert "preferred_variant (a|b)" in pair_prompt
-    assert "redundant-container" in pair_prompt
-    assert "verdict (PASS|BLOCK|ADVISORY|HOLD|ABSTAIN)" in trajectory_prompt
-    assert runner.MATERIALITY_DEFINITION in trajectory_prompt
-    assert "baseline-render" in trajectory_prompt
-    with pytest.raises(ValueError, match="case pair: invalid pair flag"):
-        runner.validate_response(
-            {**pair_response, "variant_b_flags": ["unknown"]}, pair
-        )
-    with pytest.raises(ValueError, match="case case: invalid trajectory contract flag"):
-        runner.validate_response(
-            {**valid, "contract_flags": ["unknown"]}, {"id": "case", "prompt": "x"}
-        )
-    assert runner.receipt_target("run-one") != runner.receipt_target("run-two")
-    monkeypatch.setattr(sys, "argv", ["run_shadow_eval.py", "--limit", "1"])
-    runner.main()
-    assert json.loads(capsys.readouterr().out)["selected"] == ["container-economy"]
-
-
-def test_frontend_creative_eval_builds_blind_rendered_comparisons(
-    tmp_path: Path,
-) -> None:
-    runner_path = s.ROOT_REPO / "evals" / "frontend_quality" / "run_creative_eval.py"
-    spec = spec_from_file_location("frontend_quality_creative", runner_path)
-    assert spec and spec.loader
-    runner = module_from_spec(spec)
-    spec.loader.exec_module(runner)
-
-    cases = runner.load_cases()
-    assert {case["posture"] for case in cases["cases"]} == {
-        "conform",
-        "evolve",
-        "explore",
-    }
-
-    def png_pixel(red: int, green: int, blue: int) -> bytes:
-        def chunk(kind: bytes, payload: bytes) -> bytes:
-            checksum = zlib.crc32(kind + payload) & 0xFFFFFFFF
-            return (
-                struct.pack(">I", len(payload))
-                + kind
-                + payload
-                + struct.pack(">I", checksum)
-            )
-
-        header = struct.pack(">IIBBBBB", 1, 1, 8, 6, 0, 0, 0)
-        pixels = zlib.compress(bytes((0, red, green, blue, 255)))
-        return (
-            b"\x89PNG\r\n\x1a\n"
-            + chunk(b"IHDR", header)
-            + chunk(b"IDAT", pixels)
-            + chunk(b"IEND", b"")
-        )
-
-    def evidence() -> dict[str, object]:
-        return {
-            "task_replay": {"status": "pass", "reference": "task replay log"},
-            "accessibility": {"status": "pass", "reference": "accessibility report"},
-            "responsive_states": {"status": "pass", "reference": "capture matrix"},
-            "repository_checks": [{"status": "pass", "reference": "test command"}],
-        }
-
-    baseline = tmp_path / "baseline.png"
-    candidate = tmp_path / "candidate.png"
-    reference = tmp_path / "reference.png"
-    corrupt = tmp_path / "corrupt.png"
-    baseline.write_bytes(png_pixel(255, 0, 0))
-    candidate.write_bytes(png_pixel(0, 255, 0))
-    reference.write_bytes(png_pixel(0, 0, 255))
-    corrupt.write_bytes(b"not a png")
-    with pytest.raises(ValueError, match="invalid PNG signature"):
-        runner._png_artifact(str(corrupt))
-
-    case_id = cases["cases"][0]["id"]
-    manifest = {
-        "run_identifier": "blind-run",
-        "comparisons": [
-            {
-                "case_id": case_id,
-                "shared_conditions": {
-                    "project_fixture": "fixture-revision-1",
-                    "model_runtime": "runtime-revision-1",
-                    "generation_seed": "shared-seed",
-                    "capture_matrix": [{"state": "populated", "viewport": "1x1"}],
-                },
-                "family_reference_images": [str(reference)],
-                "baseline": {
-                    "instruction_revision": "baseline-revision",
-                    "images": [
-                        {"state": "populated", "viewport": "1x1", "path": str(baseline)}
-                    ],
-                    "deterministic_evidence": evidence(),
-                },
-                "candidate": {
-                    "instruction_revision": "candidate-revision",
-                    "images": [
-                        {
-                            "state": "populated",
-                            "viewport": "1x1",
-                            "path": str(candidate),
-                        }
-                    ],
-                    "deterministic_evidence": evidence(),
-                },
-            }
-        ],
-    }
-    packet = runner.prepare_review(manifest, cases, tmp_path / "blind")
-    comparison = packet["comparisons"][0]
-    assert set(comparison["images"]) == {"a", "b"}
-    assert "assignment" not in comparison
-    assert all(
-        "baseline" not in Path(image["path"]).name
-        and "candidate" not in Path(image["path"]).name
-        for images in comparison["images"].values()
-        for image in images
-    )
-    assert comparison["dimensions"] == cases["dimensions"]
-
-    assignment = runner._assignment("blind-run", case_id)
-    candidate_slot = next(
-        slot for slot, treatment in assignment.items() if treatment == "candidate"
-    )
-    response = {
-        "case_id": comparison["case_id"],
-        "preferred": "a",
-        "dimension_winners": {dimension: "a" for dimension in cases["dimensions"]},
-        "blockers": {"a": [], "b": []},
-        "reason": "A better fits the brief without obscuring the task.",
-    }
-    result = runner.score_responses(manifest, [response], cases)
-    assert result["comparison_count"] == 1
-    assert result["results"][0]["candidate_preference"] in {"win", "loss"}
-    assert result["results"][0]["provenance"]["comparison_sha256"]
-    assert result["by_posture"]["conform"]["comparison_count"] == 1
-    assert result["automatic_gate"] == "disabled"
-
-    blocked_response = {**response, "blockers": {"a": [], "b": []}}
-    blocked_response["blockers"][candidate_slot] = ["task_obscured"]
-    blocked = runner.score_responses(manifest, [blocked_response], cases)
-    assert blocked["results"][0]["candidate_preference"] == "blocked"
-    assert blocked["by_posture"]["conform"]["preference_counts"]["blocked"] == 1
-
-    failed_evidence_manifest = json.loads(json.dumps(manifest))
-    failed_evidence_manifest["comparisons"][0]["candidate"]["deterministic_evidence"][
-        "accessibility"
-    ]["status"] = "fail"
-    failed_evidence = runner.score_responses(
-        failed_evidence_manifest, [response], cases
-    )
-    assert failed_evidence["results"][0]["candidate_preference"] == "blocked"
-    assert "accessibility:fail" in failed_evidence["results"][0]["candidate_blockers"]
-
-    missing_reference_manifest = json.loads(json.dumps(manifest))
-    missing_reference_manifest["comparisons"][0]["family_reference_images"] = []
-    with pytest.raises(ValueError, match="family reference"):
-        runner.validate_manifest(missing_reference_manifest, cases)
-
-    mismatched_viewport_manifest = json.loads(json.dumps(manifest))
-    mismatched_viewport_manifest["comparisons"][0]["shared_conditions"][
-        "capture_matrix"
-    ][0]["viewport"] = "2x1"
-    mismatched_viewport_manifest["comparisons"][0]["baseline"]["images"][0][
-        "viewport"
-    ] = "2x1"
-    mismatched_viewport_manifest["comparisons"][0]["candidate"]["images"][0][
-        "viewport"
-    ] = "2x1"
-    with pytest.raises(ValueError, match="dimensions do not match"):
-        runner.validate_manifest(mismatched_viewport_manifest, cases)
-
-
-def test_committed_frontend_quality_receipts_match_current_schema() -> None:
-    runner_path = s.ROOT_REPO / "evals" / "frontend_quality" / "run_shadow_eval.py"
-    spec = spec_from_file_location("frontend_quality_shadow_receipts", runner_path)
-    assert spec and spec.loader
-    runner = module_from_spec(spec)
-    spec.loader.exec_module(runner)
-    cases = runner.load_cases()
-
-    receipts = sorted(
-        (s.ROOT_REPO / "evals" / "frontend_quality" / "receipts").glob("*.json")
-    )
-    assert receipts
-    for path in receipts:
-        receipt = runner.validate_receipt(
-            json.loads(path.read_text(encoding="utf-8")), cases
-        )
-        assert path.name == runner.receipt_target(receipt["run_identifier"]).name
 
 
 def test_retired_generated_skill_is_exactly_detected_and_pruned(
@@ -1230,6 +806,7 @@ def test_retired_generated_skill_is_exactly_detected_and_pruned(
     }
     for name, root in roots.items():
         monkeypatch.setattr(s, name, root)
+    monkeypatch.setattr(s, "PROJECT_ROOT", tmp_path)
     monkeypatch.setattr(s, "COMMANDS_DIR", tmp_path / "commands")
     retired = roots["SKILLS_DIR"] / "design-conformance-audit" / "SKILL.md"
     legacy_retired = (
@@ -1299,9 +876,9 @@ def test_obsolete_generated_skill_sibling_is_exactly_pruned(
 ) -> None:
     root = tmp_path / "claude"
     monkeypatch.setattr(s, "SKILLS_DIR", root)
-    obsolete = root / "model-frontier" / "REFERENCE.md"
-    canonical = root / "model-frontier" / "model-frontier.REFERENCE.md"
-    unrelated = root / "model-frontier" / "notes.md"
+    obsolete = root / "llm-ops" / "REFERENCE.md"
+    canonical = root / "llm-ops" / "llm-ops.REFERENCE.md"
+    unrelated = root / "llm-ops" / "notes.md"
     obsolete.parent.mkdir(parents=True)
     obsolete.write_text("obsolete alias", encoding="utf-8")
     canonical.write_text("canonical", encoding="utf-8")
@@ -1327,49 +904,25 @@ def test_guide_omits_retired_discovery_and_legacy_scaffold_framework(
     assert "Radix" not in sections["skills"]
 
 
-
-
 def test_llm_ops_details_are_progressively_disclosed() -> None:
     main = (s.PROCEDURES_DIR / "llm-ops.md").read_text(encoding="utf-8")
-    for name in ("CONTRACTS.md", "EVALS.md", "TRANSPORTS.md"):
-        source = s.PROCEDURES_DIR / f"llm-ops.{name}"
-        assert source.exists()
-        assert f"[llm-ops.{name}](llm-ops.{name})" in main
-        canonical_name = f"llm-ops.{name}"
-        assert (
-            s.SKILLS_DIR / "llm-ops" / canonical_name in s.build_claude_artifacts()
-        )
-        assert (
-            s.CODEX_SKILLS_DIR / "llm-ops" / canonical_name
-            in s.build_codex_skill_artifacts()
-        )
+    source = s.PROCEDURES_DIR / "llm-ops.REFERENCE.md"
+    assert source.exists()
+    assert "[llm-ops.REFERENCE.md](llm-ops.REFERENCE.md)" in main
+    assert s.SKILLS_DIR / "llm-ops" / "llm-ops.REFERENCE.md" in s.build_claude_artifacts()
+    assert (
+        s.CODEX_SKILLS_DIR / "llm-ops" / "llm-ops.REFERENCE.md"
+        in s.build_codex_skill_artifacts()
+    )
 
 
 def test_prefixed_reference_links_resolve_in_generated_skills() -> None:
-    references = {
-        "agent-operations": [
-            "agent-operations.ARENA.md",
-            "agent-operations.SCHEDULING.md",
-        ],
-        "cleanup": ["cleanup.STORAGE.md", "cleanup.STORAGE-REFERENCE.md"],
-        "machine-operations": ["machine-operations.REDACTION.md"],
-        "model-frontier": ["model-frontier.REFERENCE.md", "model-frontier.REFRESH.md"],
-        "context-engineering": ["context-engineering.REFERENCE.md"],
-        "llm-ops": [
-            "llm-ops.CONTRACTS.md",
-            "llm-ops.EVALS.md",
-            "llm-ops.TRANSPORTS.md",
-        ],
-        "judging": ["judging.EVALS.md", "judging.REFERENCE.md"],
-    }
     claude = s.build_claude_artifacts()
     codex = s.build_codex_skill_artifacts()
     antigravity = s.build_antigravity_skill_artifacts()
-    for skill, names in references.items():
-        for name in names:
-            assert s.SKILLS_DIR / skill / name in claude
-            assert s.CODEX_SKILLS_DIR / skill / name in codex
-            assert s.ANTIGRAVITY_SKILLS_DIR / skill / name in antigravity
+    assert s.SKILLS_DIR / "llm-ops" / "llm-ops.REFERENCE.md" in claude
+    assert s.CODEX_SKILLS_DIR / "llm-ops" / "llm-ops.REFERENCE.md" in codex
+    assert s.ANTIGRAVITY_SKILLS_DIR / "llm-ops" / "llm-ops.REFERENCE.md" in antigravity
 
 
 @pytest.mark.machine
@@ -1389,7 +942,6 @@ def test_generated_claude_files_use_lf_newlines() -> None:
     targets = list(s.SKILLS_DIR.glob("*/SKILL.md")) + list(s.AGENTS_DIR.glob("*.md"))
     targets += list(s.CODEX_SKILLS_DIR.glob("*/SKILL.md"))
     targets += list(s.ANTIGRAVITY_SKILLS_DIR.glob("*/SKILL.md"))
-    # the docs whose tables the generator regenerates
     targets += [
         p
         for p in (s.GEMINI_MD, s.GUIDE_PATH)
@@ -1400,28 +952,3 @@ def test_generated_claude_files_use_lf_newlines() -> None:
     assert not offenders, (
         f"CR bytes (CRLF) in generated artifacts — generator must write LF: {offenders}"
     )
-
-
-def test_gemini_routing_marker_inherits_the_canonical_table() -> None:
-    marker = s.build_gemini_triggers()
-    assert "procedures/INDEX.md" in marker
-    assert "AGENTS.md" not in marker
-    assert "| Trigger |" not in marker
-    assert "procedures/agents/" not in marker
-
-
-def test_mcp_registry_builds_valid_configs_for_all_targets() -> None:
-    configs = s.build_mcp_configs()
-    assert len(configs) == len(s.MCP_TARGETS)
-    for path, content in configs.items():
-        assert content.endswith("\n")
-        assert b"\r" not in content.encode("utf-8")
-        parsed = s.json.loads(content)
-        assert "mcpServers" in parsed
-        assert isinstance(parsed["mcpServers"], dict)
-        for universal in ("github", "linear", "fmp"):
-            assert universal in parsed["mcpServers"]
-
-
-def test_live_mcp_configs_have_no_drift() -> None:
-    assert s.detect_mcp_drift() == []

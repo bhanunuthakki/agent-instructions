@@ -26,16 +26,6 @@ def test_all_generated_markdown_links_resolve_in_their_runtime_layout(builder):
     assert missing == []
 
 
-def test_memory_keeps_historical_providers_but_rejects_active_routing(tmp_path):
-    project = tmp_path / "project"
-    project.mkdir()
-    memory = project / "MEMORY.md"
-    memory.write_text("2026-10-01: The previous default was Claude; its prompt route failed.\n")
-    assert sync.detect_instruction_portability_drift([project]) == []
-    memory.write_text("Use Gemini for every audit.\n")
-    assert len(sync.detect_instruction_portability_drift([project])) == 1
-
-
 def test_virtual_reference_graph_does_not_depend_on_installed_stale_files(tmp_path):
     root = tmp_path / "root.md"
     child = tmp_path / "child.md"
@@ -48,10 +38,6 @@ def relative_map(root: Path, artifacts: dict[Path, str]) -> dict[str, str]:
         path.relative_to(root).as_posix(): content
         for path, content in artifacts.items()
     }
-
-
-def test_sync_gate_includes_the_llm_usage_index() -> None:
-    assert sync.detect_llm_usage_index_drift(check_projects=False) == []
 
 
 def test_global_links_resolve_from_each_runtime_and_validate_recursive_closure(
@@ -135,43 +121,48 @@ def test_windows_drive_links_remain_in_local_reference_closure() -> None:
     assert sync.local_markdown_target("skill://package/INDEX.md") is None
 
 
-def test_project_instruction_portability_gate_covers_rulebooks_skills_and_memory(
-    tmp_path: Path,
+def test_retired_project_skills_and_empty_retired_dirs_are_pruned(
+    tmp_path: Path, monkeypatch
 ) -> None:
-    project = tmp_path / "project"
-    (project / ".agents" / "skills" / "review").mkdir(parents=True)
-    (project / "memory").mkdir()
-    (project / ".claude" / "skills" / "adapter").mkdir(parents=True)
-    (project / "AGENTS.md").write_text("Always ask Codex to review this.\n")
-    (project / ".agents" / "skills" / "review" / "SKILL.md").write_text(
-        "Use the Claude Code CLI.\n"
-    )
-    (project / "memory" / "MEMORY.md").write_text("Prefer GPT-5.6 for this task.\n")
-    (project / ".claude" / "skills" / "adapter" / "SKILL.md").write_text(
-        "Claude-only adapter mechanics are allowed here.\n"
-    )
+    monkeypatch.setattr(sync, "PROJECT_ROOT", tmp_path)
+    monkeypatch.setattr(sync, "SKILLS_DIR", tmp_path / "claude-skills")
+    monkeypatch.setattr(sync, "LEGACY_CODEX_SKILLS_DIR", tmp_path / "legacy-codex")
+    monkeypatch.setattr(sync, "RETIRED_PROJECT_SKILLS", {"chisle": ("earnings-summary",)})
 
-    findings = sync.detect_instruction_portability_drift([project])
+    retired_proj = tmp_path / "earnings-summary" / ".claude" / "skills" / "chisle"
+    retired_proj.mkdir(parents=True)
+    (retired_proj / "SKILL.md").write_text("old chisle", encoding="utf-8")
 
-    assert len(findings) == 3
-    assert any("AGENTS.md:1" in finding for finding in findings)
-    assert any("SKILL.md:1" in finding for finding in findings)
-    assert any("MEMORY.md:1" in finding for finding in findings)
+    empty_legacy = tmp_path / "legacy-codex" / "earnings-summary-investing"
+    empty_legacy.mkdir(parents=True)
+
+    assert sync.detect_retired_skill_artifact_drift("claude")
+    assert sync.detect_retired_skill_artifact_drift("legacy-codex")
+
+    sync.materialize_retired_skill_artifacts("claude", dry=False)
+    sync.materialize_retired_skill_artifacts("legacy-codex", dry=False)
+
+    assert not retired_proj.exists()
+    assert not empty_legacy.exists()
+    assert sync.detect_retired_skill_artifact_drift("claude") == []
+    assert sync.detect_retired_skill_artifact_drift("legacy-codex") == []
 
 
-def test_project_instruction_portability_gate_accepts_capability_language(
-    tmp_path: Path,
+def test_retired_symlink_unlinks_without_deleting_target_files(
+    tmp_path: Path, monkeypatch
 ) -> None:
-    project = tmp_path / "project"
-    project.mkdir()
-    (project / "AGENTS.md").write_text(
-        "Use the active agent and the shared subscription route.\n"
-    )
+    monkeypatch.setattr(sync, "LEGACY_CODEX_SKILLS_DIR", tmp_path / "legacy-codex")
+    target = tmp_path / "canonical-repo" / "ownership-disclosure-scan"
+    target.mkdir(parents=True)
+    target_skill = target / "SKILL.md"
+    target_skill.write_text("canonical skill", encoding="utf-8")
 
-    assert sync.detect_instruction_portability_drift([project]) == []
+    (tmp_path / "legacy-codex").mkdir()
+    link = tmp_path / "legacy-codex" / "ownership-disclosure-scan"
+    link.symlink_to(target)
 
-
-def test_narrow_portability_mode_resolves_exact_project(tmp_path: Path) -> None:
-    assert sync.requested_portability_project(
-        ["sync_agent_stubs.py", "--check-project-portability", str(tmp_path)]
-    ) == tmp_path.resolve()
+    assert sync.detect_retired_skill_artifact_drift("legacy-codex")
+    sync.materialize_retired_skill_artifacts("legacy-codex", dry=False)
+    assert not link.is_symlink() and not link.exists()
+    assert target_skill.read_text(encoding="utf-8") == "canonical skill"
+    assert sync.detect_retired_skill_artifact_drift("legacy-codex") == []

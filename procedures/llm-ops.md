@@ -1,44 +1,34 @@
 ---
 name: llm-ops
-description: Govern application LLM calls via one entry point, purpose-based routing, schema validation, attributable fallbacks, cost/latency logging, and representative evals.
+description: Govern application LLM calls (single entry point, fleet routing, schemas, ledgers, evals), cheapest-at-parity model selection, pricing, and /refresh-frontier.
 ---
 
-# LLM Ops
+# LLM Ops and Model Frontier
 
-An LLM call is complete only when its selection, contract, cost, failures, and quality can be inspected independently of the model’s prose.
+An application LLM call is complete only when its route, schema, cost, failure path, and quality can be inspected independently of model prose. Read [llm-ops.REFERENCE.md](llm-ops.REFERENCE.md) before answering model-pricing or candidate-selection questions; never pick a model from memory.
 
-## Start at the seam
+## Entry point and fleet routing
 
-1. Inventory active provider calls, model strings and aliases, prompts, tools, parsers, fallbacks, budgets, and evals.
-2. Identify the user-visible purpose and whether the workload is an ordinary application call or an explicit Judge. Check `config/llm_usage_index.json` before editing; add or repair the project's registration as part of the change.
-3. Use an existing qualified purpose/route when it fits. Check current primary sources for changed or uncertain model, endpoint, tool, caching, or provider behavior; use `model-frontier` when selecting or comparing models, price, or performance. Adding a purpose to an established route does not automatically require a frontier study; do not select a new model from memory.
-4. Preserve existing behavior and effective reasoning as the baseline before changing model, prompt, or transport.
+- Route every application LLM call through one typed repository entry point taking a closed `Purpose` enum, validated inputs, and an output schema—never hardcode model IDs at feature call sites.
+- Fleet provider preference is `gemini > claude` (`gemini-4-neon` driver, `gemini-4-hydrogen` workhorse via `GEMINI_API_KEY`; `claude` via `snippets/claude_cli.py` for subscription-only or external-family fallback; `codex` disabled by default). Subscription callers resolve provider order through `snippets/llm_policy.py` (`config/llm_routing_policy.json`) without duplicating provider tuples or adding custom routing env vars.
+- Membership wrappers (`agy -p`, `snippets/claude_cli.py`, `snippets/codex_cli.py`) run answer-only in isolated temp directories and require `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, and `CODEX_API_KEY` unset so billing never switches silently.
+- OpenRouter is an opt-in last-resort metered fallback after membership failure, dispatched through one wrapper with `on_exceed = block` and per-use alerting.
+- Explicit Judge routes stay separate (`config/judge_route.json` or project judge authority) and never inherit ordinary application fallback.
 
-## Build order
+## Contracts, budgets, and telemetry
 
-1. Route every call through one typed entry point.
-2. Select a provider-qualified model by a closed, named purpose.
-3. Validate structured output with Pydantic, Zod, or an equivalent schema. Retry a malformed response once with the validation failure, then raise a domain error.
-4. Record every attempt and fallback with model, provider, transport, token counts, public-list cost estimate, latency, retries, result, and safe error classification.
-5. Attach a representative eval to each purpose before trusting it.
-6. Enforce a purpose-specific budget before the call and keep operational fallback distinct from budget or configuration failure.
+- Keep deterministic math, thresholds, state transitions, and authorization in code; use the model only for synthesis or judgment inside that envelope.
+- Validate structured output with Pydantic, Zod, or an equivalent schema. Retry malformed output once with the validation error, then raise a domain error—never return `{}`, `[]`, `None`, or a guessed value.
+- Enforce per-purpose budgets before dispatch; budget, auth, and config errors fail loudly without triggering operational fallback.
+- Log every attempt and fallback with `purpose`, `model`, `provider`, `transport`, token counts, `public_list_cost_estimate_usd`, `elapsed_ms`, `retries`, `fallback_path`, and `safe_error_code` (store prompt/response hashes, not raw secrets or PII).
 
-Read only the reference needed for the task:
+## Evals, cheapest-at-parity, and OpenRouter selection
 
-- Core API, schemas, ledger, budgets, and completion contract: [llm-ops.CONTRACTS.md](llm-ops.CONTRACTS.md)
-- Fleet routing authority, canonical variables, usage registration, and migration rules: [llm-ops.FLEET.md](llm-ops.FLEET.md)
-- Golden sets, rubric judges, downgrade gates, and judge governance: [llm-ops.EVALS.md](llm-ops.EVALS.md)
-- This machine’s subscription wrappers, isolation, fallback order, and metered exception: [llm-ops.TRANSPORTS.md](llm-ops.TRANSPORTS.md)
+- Calibrate eval depth to exposure: **Exploration** (typed boundary + smoke set; cannot promote a production model), **Recurring personal use** (representative corpus + failure/cost telemetry), **External, commercial** (owner-ratified thresholds + calibrated graders + release gates).
+- For prose or judgment comparisons, run brand-blind dual-order pairwise evals (`A`/`B` without model labels). Promote cheaper candidates as reversible routing data only at quality parity; keep the incumbent on insufficient evidence (`<4` cases, `<10` for high stakes).
+- For open-weight candidates, bind evidence to the full `runtime/model/quantization/hardware tuple` including throughput, tail latency, and amortized hardware or hosting cost.
+- On OpenRouter, query current endpoints, filter to ≥99% reported 30-minute uptime, and dispatch with `provider.only`, `sort: "price"`, and `require_parameters: true`.
 
-## Decision rules
+## `/refresh-frontier`
 
-- Use deterministic code for calculations, eligibility, thresholds, state transitions, and authorization. Use the model for synthesis or judgment inside that deterministic envelope.
-- A deliberate fallback announces the branch and reason in structured telemetry. If it returns a value, stamp the value with the producing path when downstream logic depends on provenance.
-- Do not classify with keyword or substring matching when a schema enum expresses the result.
-- Do not return `{}`, `[]`, `None`, or a guessed value after parse or provider failure; these are indistinguishable from legitimate empty results.
-- Keep prompts outcome-focused: purpose, relevant evidence, hard constraints, output schema, success criteria, authority boundary, and stop condition. Remove repeated rules and examples unless an eval shows they correct a real gap.
-- Treat prompt changes, model changes, reasoning changes, and optional provider features as separate treatments so regressions remain attributable. Do not lower reasoning effort silently for deep synthesis: run the required effort or state the route change.
-
-## Completion
-
-For every affected purpose report the entry point, target model role, effective reasoning, schema, fallback chain, budget, eval, and validation evidence. State unchanged or ambiguous call sites explicitly. A model-string edit alone is not a migration.
+Re-verify only candidates under consideration against official provider model/pricing docs (or OpenRouter endpoints API + publisher model card for open-weight), update only checked rows in [llm-ops.REFERENCE.md](llm-ops.REFERENCE.md), restamp `Last refreshed` and `Next review` (≤31 days), and run `pytest snippets/test_guide_generation.py -k frontier`.

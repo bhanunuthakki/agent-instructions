@@ -32,7 +32,7 @@
         "src/angel_memos/log_redact.py"
       ],
       "governed_by": [
-        "agent-instructions/procedures/machine-operations.REDACTION.md"
+        "agent-instructions/procedures/machine-operations.md"
       ],
       "summary": "Credential, token, auth-header, query-string, and path redaction for operational logs and exceptions."
     },
@@ -44,8 +44,8 @@
         "src/kernel/artifacts.py"
       ],
       "governed_by": [
-        "agent-instructions/procedures/llm-ops.EVALS.md",
-        "agent-instructions/procedures/judging.md"
+        "agent-instructions/procedures/llm-ops.md",
+        "agent-instructions/procedures/agent-operations.md"
       ],
       "summary": "Frozen-case evaluation harness, deterministic citation/precision gate, brand-blind dual-order pairwise judging, and Wilson-bound downgrade readiness."
     },
@@ -55,13 +55,12 @@
       "canonical_paths": [
         "snippets/llm_policy.py",
         "snippets/claude_cli.py",
-        "snippets/check_llm_usage_index.py"
+        "snippets/codex_cli.py"
       ],
       "governed_by": [
-        "agent-instructions/config/llm_routing_policy.json",
-        "agent-instructions/config/llm_usage_index.json"
+        "agent-instructions/config/llm_routing_policy.json"
       ],
-      "summary": "Central fleet provider-preference resolver, subscription CLI wrappers, and usage-index compliance validator."
+      "summary": "Central fleet provider-preference resolver and subscription CLI wrappers."
     }
   ]
 }

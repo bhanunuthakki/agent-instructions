@@ -7,6 +7,7 @@ import argparse
 import hashlib
 import json
 import math
+import os
 from collections.abc import Mapping
 from dataclasses import asdict, dataclass
 from datetime import UTC, datetime
@@ -16,7 +17,21 @@ from typing import Protocol, cast
 from llm_policy import load_advisory_judge_route
 
 ROOT = Path(__file__).resolve().parents[1]
-WORKSPACE_ROOT = ROOT.parent
+
+
+def _default_workspace_root() -> Path:
+    raw = os.environ.get("BHANU_DEVELOPER_ROOT")
+    if raw:
+        return Path(raw).expanduser().resolve()
+    if (
+        not (ROOT.parent / "agent-instructions").exists()
+        and Path("/Applications/agent-instructions").exists()
+    ):
+        return Path("/Applications").resolve()
+    return ROOT.parent.resolve()
+
+
+WORKSPACE_ROOT = _default_workspace_root()
 DEFAULT_CASES = ROOT / "evals/agent_system/interaction_outcome_cases.jsonl"
 DEFAULT_OUTPUT_DIR = ROOT / ".tmp/interaction_outcome_eval"
 QUALITY_DIMENSIONS = (
@@ -208,13 +223,24 @@ def load_cases(path: Path) -> list[OutcomeCase]:
 def resolve_instruction_paths(case: OutcomeCase) -> tuple[Path, ...]:
     # Shared sources apply to every project; local guides load only when named.
     # The catalog is part of the effective routing contract and therefore its hash.
-    shared = (ROOT / "GLOBAL.md", ROOT / "procedures/INDEX.md")
-    sources = [str(path.relative_to(WORKSPACE_ROOT)) for path in shared]
     paths: list[Path] = []
-    for raw in (*sources, *case.instruction_paths):
-        path = (WORKSPACE_ROOT / raw).resolve()
+    for shared in (ROOT / "GLOBAL.md", ROOT / "procedures/INDEX.md"):
+        resolved_shared = shared.resolve()
+        if not resolved_shared.is_file():
+            raise OutcomeEvalError(
+                f"case {case.case_id}: missing instruction file {shared.relative_to(ROOT)}"
+            )
+        paths.append(resolved_shared)
+    for raw in case.instruction_paths:
+        if raw == "agent-instructions" or raw.startswith("agent-instructions/"):
+            rel = raw.split("/", 1)[1] if "/" in raw else ""
+            base = ROOT.resolve()
+            path = (base / rel).resolve()
+        else:
+            base = WORKSPACE_ROOT.resolve()
+            path = (base / raw).resolve()
         try:
-            path.relative_to(WORKSPACE_ROOT.resolve())
+            path.relative_to(base)
         except ValueError as exc:
             raise OutcomeEvalError(
                 f"case {case.case_id}: instruction path escapes workspace"

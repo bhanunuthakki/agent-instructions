@@ -30,23 +30,6 @@ hook_dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd -P)
 hook_repo=$(CDPATH= cd -- "$hook_dir/.." && pwd -P)
 instructions_home=${AGENT_INSTRUCTIONS_HOME:-$hook_repo}
 stubs="$instructions_home/snippets/sync_agent_stubs.py"
-if [ "$root" != "$hook_repo" ]; then
-  if [ -n "${PYTHON_BIN:-}" ]; then
-    python_bin=$PYTHON_BIN
-  elif has python3; then
-    python_bin=python3
-  elif has python; then
-    python_bin=python
-  else
-    printf 'PRE-PUSH BLOCKED: no Python interpreter; set PYTHON_BIN or install python3.\n' >&2
-    exit 1
-  fi
-  if [ ! -f "$stubs" ]; then
-    printf 'PRE-PUSH BLOCKED: instruction portability gate is missing: %s\n' "$stubs" >&2
-    exit 1
-  fi
-  run "$python_bin" "$stubs" --check-project-portability "$root"
-fi
 if [ "$root" = "$hook_repo" ]; then
   if [ -n "${PYTHON_BIN:-}" ]; then
     python_bin=$PYTHON_BIN
@@ -76,19 +59,8 @@ if [ "$root" = "$hook_repo" ]; then
     exit 1
   fi
   run "$python_bin" "$public_boundary"
-  run "$python_bin" "$instructions_home/snippets/workspace_reconstruction.py" validate --schema-only
   run "$python_bin" "$stubs" --check --artifacts-only
   run "$python_bin" -m pytest "$instructions_home/snippets" -q
-  governance="$instructions_home/snippets/judge_governance.py"
-  private_state_root=${AGENT_INSTRUCTIONS_PRIVATE_STATE_ROOT:-$instructions_home/.private-state}
-  ledger="$private_state_root/governance/judge_ledger.jsonl"
-  if [ -f "$governance" ]; then
-    run "$python_bin" "$governance" activation-check --repository-id "$(basename "$root")"
-    if [ -f "$ledger" ]; then
-      run "$python_bin" "$governance" audit-ledger "$ledger" --repository-id "$(basename "$root")"
-    fi
-    "$python_bin" "$governance" rollout-reminders >&2 || true
-  fi
 fi
 
 printf 'pre-push gate passed.\n' >&2

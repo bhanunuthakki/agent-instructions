@@ -18,25 +18,20 @@ inventory tables inside AGENTS_GUIDE.md's
 
 Run from the instruction clone via:
   python snippets/sync_agent_stubs.py [--dry-run | --check] [--artifacts-only]
-  python snippets/sync_agent_stubs.py --check-project-portability <project-root>
 --check is read-only and exits non-zero on any drift
 (usable from CI / the pre-push hook). --artifacts-only skips project wrappers and hook wiring.
 """
 
 from __future__ import annotations
 
-import os
 import json
+import os
 import re
 import subprocess
 import sys
 from datetime import date
 from pathlib import Path
 from typing import Any
-
-import definition_governance
-import check_llm_usage_index
-import project_agent_contract
 
 ROOT_REPO = Path(__file__).resolve().parents[1]
 
@@ -86,18 +81,20 @@ GEMINI_MD = ROOT_REPO / "GEMINI.md"
 CLAUDE_MD = ROOT_REPO / "CLAUDE.md"
 OUR_SKILLS = [
     "agent-operations",
-    "context-engineering",
     "cleanup",
-    "judging",
     "llm-ops",
-    "model-frontier",
     "machine-operations",
     "socratic-tutor",
 ]
 CODEX_ONLY_SKILLS: list[str] = []
 # Skills that one project uses. The procedure stays canonical here; the generated copy goes to
-# that project's ignored `.claude/skills/` (its nested worktrees see it), not to any global root.
-PROJECT_SKILLS: dict[str, tuple[str, ...]] = {"chisle": ("earnings-summary",)}
+# that project's `.claude/skills/` and `.agents/skills/`, not to any global root.
+PROJECT_SKILLS: dict[str, tuple[str, ...]] = {
+    "context-engineering": ("agent-instructions",),
+}
+RETIRED_PROJECT_SKILLS: dict[str, tuple[str, ...]] = {
+    "chisle": ("earnings-summary",),
+}
 # Exact, managed generated artifacts that are no longer globally discoverable. This is
 # deliberately a name allowlist: synchronization may prune only these SKILL.md files,
 # never an arbitrary user skill or a directory tree.
@@ -134,16 +131,36 @@ RETIRED_GENERATED_SKILLS = frozenset(
         "storage-lifecycle",
         "tool-selector",
         "verification-engineering",
+        # Retired or scoped locally in the 2026-12-13 streamlining pass.
+        "context-engineering",
+        "judging",
+        "model-frontier",
+        # Stray project skills formerly left under ~/.codex/skills/.
+        "earnings-summary-investing",
+        "huntdesk-career-journal",
+        "huntdesk-list-governance",
+        "next-dollar-allocation",
+        "ownership-disclosure-scan",
     }
 )
-# Exact packaged reference files that were generated beside a retired SKILL.md.
+# Exact packaged reference files that were generated beside a retired SKILL.md
+# or retired when a multi-file skill collapsed to a single file.
 RETIRED_SKILL_SIBLINGS: dict[str, tuple[str, ...]] = {
+    "agent-operations": (
+        "agent-operations.ARENA.md",
+        "agent-operations.SCHEDULING.md",
+    ),
+    "cleanup": (
+        "cleanup.STORAGE.md",
+        "cleanup.STORAGE-REFERENCE.md",
+    ),
     "code-change": (
         "code-change.FRONTEND.md",
         "code-change.OPERATIONS.md",
         "code-change.REVIEW.md",
         "code-change.TYPESCRIPT.md",
     ),
+    "context-engineering": ("context-engineering.REFERENCE.md",),
     "finance-case-study": (
         "finance-case-study.exploration.md",
         "finance-case-study.pruning.md",
@@ -156,7 +173,22 @@ RETIRED_SKILL_SIBLINGS: dict[str, tuple[str, ...]] = {
         "frontend-quality.PRIMITIVES.md",
         "frontend-quality.PROFILES.md",
     ),
+    "judging": (
+        "judging.EVALS.md",
+        "judging.REFERENCE.md",
+    ),
+    "llm-ops": (
+        "llm-ops.CONTRACTS.md",
+        "llm-ops.EVALS.md",
+        "llm-ops.FLEET.md",
+        "llm-ops.TRANSPORTS.md",
+    ),
+    "machine-operations": ("machine-operations.REDACTION.md",),
     "macro-research": ("macro-research.REFERENCE.md",),
+    "model-frontier": (
+        "model-frontier.REFERENCE.md",
+        "model-frontier.REFRESH.md",
+    ),
     "storage-lifecycle": ("storage-lifecycle.REFERENCE.md",),
 }
 # Commands that are no longer generated. `refresh-frontier` is a packaged reference of
@@ -201,15 +233,6 @@ RETIRED_GENERATED_AGENTS = frozenset(
 )
 COMMAND_SOURCES: dict[str, Path] = {}
 
-MCP_REGISTRY = ROOT_REPO / "snippets" / "mcp_registry.json"
-PUBLIC_MCP_REGISTRY = ROOT_REPO / "snippets" / "mcp_registry.example.json"
-MCP_TARGETS: dict[str, Path] = {
-    "gemini": ROOT_REPO / "config" / "mcp_config.json",
-    "antigravity": ROOT_REPO / "antigravity" / "mcp_config.json",
-    "claude": CLAUDE_ROOT / "mcp_config.json",
-    "codex": CODEX_ROOT / "mcp_config.json",
-}
-
 # The human-facing system map. Its inventory tables (skills/commands/agents/procedures/projects)
 # are regenerated from the filesystem between these markers so the counts can never silently drift;
 # all prose OUTSIDE the markers is hand-written and left untouched.
@@ -218,28 +241,6 @@ GUIDE_MARKERS = ("skills", "commands", "agents", "procedures", "projects")
 # A healthy project CLAUDE.md/GEMINI.md is a thin @import wrapper. More than this much prose
 # (beyond the title + import line) suggests a one-off leaked into the wrapper instead of the rulebook.
 WRAPPER_MAX_CHARS = 500
-
-# Canonical project instructions must describe capabilities and policy without
-# binding them to one agent, model family, or vendor. Runtime wrappers and
-# provider adapters are deliberately outside this scan.
-PORTABILITY_PROVIDER_PATTERN = re.compile(
-    r"\b(?:codex|claude(?:\s+code)?|gemini|antigravity|chatgpt|openai|anthropic|"
-    r"copilot|windsurf|aider|gpt-[0-9][\w.-]*|sonnet|opus|haiku)\b|"
-    r"(?:^|[/`])\.(?:codex|claude|gemini)(?:[/`]|$)",
-    re.IGNORECASE,
-)
-PORTABILITY_RUNTIME_DIRS = frozenset(
-    {
-        ".claude",
-        ".codex",
-        ".gemini",
-        ".git",
-        ".private-state",
-        ".tmp",
-        ".venv",
-        "node_modules",
-    }
-)
 
 
 # Temporary reconciliation/worktree directories are not projects. Explicitly archived
@@ -325,15 +326,6 @@ def project_dirs() -> list[Path]:
             continue
         out.append(child)
     return out
-
-
-def interface_authority_warnings() -> list[str]:
-    """Return migration warnings without turning legacy projects into sync drift."""
-    findings: list[str] = []
-    for project in project_dirs():
-        result = project_agent_contract.check_estate_repo(project)
-        findings.extend(f"{project.name}: {finding}" for finding in result.findings)
-    return findings
 
 
 def ensure_wrappers(proj: Path, dry: bool) -> list[str]:
@@ -458,9 +450,15 @@ def build_claude_artifacts() -> dict[Path, str]:
     for name, projects in PROJECT_SKILLS.items():
         proc = PROCEDURES_DIR / f"{name}.md"
         for project in projects:
-            if not proc.exists() or not (PROJECT_ROOT / project).is_dir():
+            proj_dir = (
+                ROOT_REPO
+                if project == "agent-instructions"
+                and not (PROJECT_ROOT / project).is_dir()
+                else PROJECT_ROOT / project
+            )
+            if not proc.exists() or not proj_dir.is_dir():
                 continue
-            target = PROJECT_ROOT / project / ".claude" / "skills" / name
+            target = proj_dir / ".claude" / "skills" / name
             out[target / "SKILL.md"] = skill_source_text(proc, name)
             for sib in sorted(PROCEDURES_DIR.glob(f"{name}.*.md")):
                 out[target / sib.name] = skill_source_text(sib, name)
@@ -485,6 +483,21 @@ def build_codex_skill_artifacts() -> dict[Path, str]:
         for sibling in sorted(PROCEDURES_DIR.glob(f"{name}.*.md")):
             content = skill_source_text(sibling, name)
             out[CODEX_SKILLS_DIR / name / sibling.name] = content
+    for name, projects in PROJECT_SKILLS.items():
+        proc = PROCEDURES_DIR / f"{name}.md"
+        for project in projects:
+            proj_dir = (
+                ROOT_REPO
+                if project == "agent-instructions"
+                and not (PROJECT_ROOT / project).is_dir()
+                else PROJECT_ROOT / project
+            )
+            if not proc.exists() or not proj_dir.is_dir():
+                continue
+            target = proj_dir / ".agents" / "skills" / name
+            out[target / "SKILL.md"] = skill_source_text(proc, name)
+            for sibling in sorted(PROCEDURES_DIR.glob(f"{name}.*.md")):
+                out[target / sibling.name] = skill_source_text(sibling, name)
     for command, source in COMMAND_SOURCES.items():
         if not source.exists():
             continue
@@ -749,6 +762,23 @@ def materialize_antigravity_skill_artifacts(dry: bool) -> list[str]:
 
 
 
+def retired_skill_symlinks(runtime: str) -> tuple[Path, ...]:
+    """Return retired skill entries that are symlinks (unlink the link, never traverse it)."""
+    roots = {
+        "claude": SKILLS_DIR,
+        "codex": CODEX_SKILLS_DIR,
+        "legacy-codex": LEGACY_CODEX_SKILLS_DIR,
+        "antigravity": ANTIGRAVITY_SKILLS_DIR,
+    }
+    if runtime not in roots:
+        raise ValueError(f"unknown generated-skill runtime: {runtime}")
+    return tuple(
+        roots[runtime] / name
+        for name in sorted(RETIRED_GENERATED_SKILLS)
+        if (roots[runtime] / name).is_symlink()
+    )
+
+
 def retired_skill_artifact_paths(runtime: str) -> tuple[Path, ...]:
     """Return the exact generated files a retirement is allowed to prune."""
     roots = {
@@ -759,22 +789,67 @@ def retired_skill_artifact_paths(runtime: str) -> tuple[Path, ...]:
     }
     if runtime not in roots:
         raise ValueError(f"unknown generated-skill runtime: {runtime}")
-    paths = [roots[runtime] / name / "SKILL.md" for name in sorted(RETIRED_GENERATED_SKILLS)]
+    paths = [
+        roots[runtime] / name / "SKILL.md"
+        for name in sorted(RETIRED_GENERATED_SKILLS)
+        if not (roots[runtime] / name).is_symlink()
+    ]
     for name, siblings in sorted(RETIRED_SKILL_SIBLINGS.items()):
-        paths += [roots[runtime] / name / sibling for sibling in siblings]
+        if not (roots[runtime] / name).is_symlink():
+            paths += [roots[runtime] / name / sibling for sibling in siblings]
     if runtime == "claude":
         paths += [COMMANDS_DIR / f"{name}.md" for name in sorted(RETIRED_COMMANDS)]
+        for name, projects in sorted(RETIRED_PROJECT_SKILLS.items()):
+            for project in projects:
+                if (PROJECT_ROOT / project).is_dir():
+                    skill_dir = PROJECT_ROOT / project / ".claude" / "skills" / name
+                    if not skill_dir.is_symlink():
+                        paths.append(skill_dir / "SKILL.md")
     if runtime == "codex":
         paths += [
             roots[runtime] / f"source-command-{name}" / "SKILL.md"
             for name in sorted(RETIRED_COMMANDS)
         ]
+        for name, projects in sorted(RETIRED_PROJECT_SKILLS.items()):
+            for project in projects:
+                if (PROJECT_ROOT / project).is_dir():
+                    skill_dir = PROJECT_ROOT / project / ".agents" / "skills" / name
+                    if not skill_dir.is_symlink():
+                        paths.append(skill_dir / "SKILL.md")
     return tuple(paths)
+
+
+def retired_empty_skill_dirs(runtime: str) -> tuple[Path, ...]:
+    """Return retired skill directories that are already empty and safe to rmdir."""
+    roots = {
+        "claude": SKILLS_DIR,
+        "codex": CODEX_SKILLS_DIR,
+        "legacy-codex": LEGACY_CODEX_SKILLS_DIR,
+        "antigravity": ANTIGRAVITY_SKILLS_DIR,
+    }
+    if runtime not in roots:
+        raise ValueError(f"unknown generated-skill runtime: {runtime}")
+    dirs: list[Path] = []
+    for name in sorted(RETIRED_GENERATED_SKILLS):
+        d = roots[runtime] / name
+        if d.is_dir() and not d.is_symlink() and not any(d.iterdir()):
+            dirs.append(d)
+    if runtime == "claude":
+        for name, projects in sorted(RETIRED_PROJECT_SKILLS.items()):
+            for project in projects:
+                d = PROJECT_ROOT / project / ".claude" / "skills" / name
+                if d.is_dir() and not d.is_symlink() and not any(d.iterdir()):
+                    dirs.append(d)
+    return tuple(dirs)
 
 
 def materialize_retired_skill_artifacts(runtime: str, dry: bool) -> list[str]:
     """Prune only exact managed retired SKILL.md targets during synchronization."""
     actions: list[str] = []
+    for link in retired_skill_symlinks(runtime):
+        actions.append(f"unlink retired symlink {link}")
+        if not dry:
+            link.unlink()
     for path in retired_skill_artifact_paths(runtime):
         if not path.exists():
             continue
@@ -786,6 +861,10 @@ def materialize_retired_skill_artifacts(runtime: str, dry: bool) -> list[str]:
             # Remove the skill directory only when the exact prune left it empty.
             if path.parent.name != COMMANDS_DIR.name and not any(path.parent.iterdir()):
                 path.parent.rmdir()
+    for d in retired_empty_skill_dirs(runtime):
+        actions.append(f"remove empty retired dir {d}")
+        if not dry and d.is_dir() and not d.is_symlink() and not any(d.iterdir()):
+            d.rmdir()
     return actions
 
 
@@ -829,11 +908,20 @@ def detect_obsolete_skill_sibling_drift(runtime: str) -> list[str]:
 
 
 def detect_retired_skill_artifact_drift(runtime: str) -> list[str]:
-    return [
+    findings = [
+        f"{link}: RETIRED skill symlink still present — run sync to unlink"
+        for link in retired_skill_symlinks(runtime)
+    ]
+    findings += [
         f"{path}: RETIRED generated artifact still present — run sync to prune exact target"
         for path in retired_skill_artifact_paths(runtime)
         if path.exists()
     ]
+    findings += [
+        f"{d}: RETIRED empty skill dir still present — run sync to prune"
+        for d in retired_empty_skill_dirs(runtime)
+    ]
+    return findings
 
 
 def retired_agent_artifact_paths() -> tuple[Path, ...]:
@@ -948,89 +1036,6 @@ def detect_antigravity_skill_drift() -> list[str]:
     )
 
 
-def _rel_target(p: Path) -> str:
-    try:
-        return "~/.claude/" + p.relative_to(CLAUDE_ROOT).as_posix()
-    except ValueError:
-        pass
-    try:
-        return "~/.agents/" + p.relative_to(CODEX_ROOT).as_posix()
-    except ValueError:
-        pass
-    try:
-        return p.relative_to(ROOT_REPO).as_posix()
-    except ValueError:
-        return str(p)
-
-
-def build_mcp_configs() -> dict[Path, str]:
-    """Pure: compile the canonical mcp_registry.json into target JSON config strings."""
-    registry = MCP_REGISTRY if MCP_REGISTRY.exists() else PUBLIC_MCP_REGISTRY
-    if not registry.exists():
-        return {}
-    data = json.loads(registry.read_text(encoding="utf-8"))
-    servers = data.get("servers", {})
-    configs: dict[Path, str] = {}
-    for target_name, path in MCP_TARGETS.items():
-        matched_servers: dict[str, Any] = {}
-        for server_name, spec in sorted(servers.items()):
-            targets = spec.get("targets", ["all"])
-            if "all" in targets or target_name in targets:
-                entry: dict[str, Any] = {}
-                if "command" in spec:
-                    entry["command"] = spec["command"]
-                if "args" in spec:
-                    entry["args"] = spec["args"]
-                if "env" in spec:
-                    entry["env"] = spec["env"]
-                matched_servers[server_name] = entry
-        payload = {"mcpServers": matched_servers}
-        configs[path] = json.dumps(payload, indent=2) + "\n"
-    return configs
-
-
-def materialize_mcp_configs(dry: bool) -> list[str]:
-    """Write target MCP configs derived from the canonical mcp_registry.json."""
-    configs = build_mcp_configs()
-    actions: list[str] = []
-    for path, content in configs.items():
-        data = content.encode("utf-8")
-        existing = path.read_bytes() if path.exists() else None
-        if existing == data:
-            continue
-        rel = _rel_target(path)
-        actions.append(
-            ("write " if existing is None else "update ")
-            + f"{rel} from mcp_registry.json"
-        )
-        if not dry:
-            path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_bytes(data)
-    return actions
-
-
-def detect_mcp_drift() -> list[str]:
-    """Report drift between canonical mcp_registry.json and runtime MCP config files."""
-    if not MCP_REGISTRY.exists():
-        return []
-    configs = build_mcp_configs()
-    drift: list[str] = []
-    for path, expected in configs.items():
-        rel = _rel_target(path)
-        if not path.exists():
-            drift.append(
-                f"{rel}: MISSING MCP config — run sync to generate it from mcp_registry.json"
-            )
-        elif _norm(path.read_text(encoding="utf-8", errors="replace")) != _norm(
-            expected
-        ):
-            drift.append(
-                f"{rel}: diverged from canonical mcp_registry.json — "
-                "run snippets/sync_agent_stubs.py to regenerate"
-            )
-    return drift
-
-
 def detect_command_orphans(
     commands_dir: Path = COMMANDS_DIR, codex_skills_dir: Path = CODEX_SKILLS_DIR
 ) -> list[str]:
@@ -1048,47 +1053,6 @@ def detect_command_orphans(
             if path.is_dir() and path.name not in expected_codex:
                 findings.append(
                     f"{path}: ORPHAN source-command skill with no canonical command source"
-                )
-    return findings
-
-
-def detect_definition_override_drift(
-    root_definitions: Path = ROOT_REPO / "DEFINITIONS.md",
-    definition_files: list[Path] | None = None,
-) -> list[str]:
-    if not root_definitions.exists():
-        return [f"{root_definitions}: missing global definition registry"]
-    _metadata, root_terms = definition_governance.parse_document(root_definitions)
-    reserved = {definition_governance.normalize_term(term): term for term in root_terms}
-    if definition_files is None:
-        definition_files = []
-        skipped = {
-            ".git",
-            ".venv",
-            "venv",
-            "node_modules",
-            ".tmp",
-            ".claude",
-            "__pycache__",
-            "build",
-            "dist",
-            "deployment",
-            "deploy",
-            "backups",
-        }
-        for project in project_dirs():
-            for directory, children, files in os.walk(project):
-                children[:] = [child for child in children if child not in skipped]
-                if "DEFINITIONS.md" in files:
-                    definition_files.append(Path(directory) / "DEFINITIONS.md")
-    findings: list[str] = []
-    for path in definition_files:
-        _metadata, terms = definition_governance.parse_document(path)
-        for term in terms:
-            normalized = definition_governance.normalize_term(term)
-            if normalized in reserved:
-                findings.append(
-                    f"{path}: downstream override of global term {reserved[normalized]!r}"
                 )
     return findings
 
@@ -1140,8 +1104,8 @@ def detect_frontier_cliff_drift(
     today: date | None = None,
     require_current: bool = True,
 ) -> list[str]:
-    """Check Next review and structured pricing/deprecation cliff dates in model-frontier."""
-    target = frontier if frontier is not None else PROCEDURES_DIR / "model-frontier.REFERENCE.md"
+    """Check Next review and structured pricing/deprecation cliff dates in llm-ops reference."""
+    target = frontier if frontier is not None else PROCEDURES_DIR / "llm-ops.REFERENCE.md"
     if not target.exists():
         return []
     current_day = today if today is not None else date.today()
@@ -1254,48 +1218,6 @@ def _md_table(header: tuple[str, str], rows: list[tuple[str, str]]) -> str:
     return "\n".join(lines)
 
 
-def build_gemini_triggers() -> str:
-    """Pure: runtime-neutral pointer to the canonical fallback catalog."""
-    return "Procedure routing follows the [canonical catalog](procedures/INDEX.md)."
-
-
-def materialize_gemini_triggers(dry: bool) -> list[str]:
-    """Keep GEMINI.md's routing marker compact and inherited from the canonical catalog."""
-    if not GEMINI_MD.exists():
-        return ["SKIP GEMINI.md (not found)"]
-    current = GEMINI_MD.read_text(encoding="utf-8", errors="replace")
-    try:
-        updated = _replace_marked(current, "triggers", build_gemini_triggers())
-    except ValueError as exc:
-        return [
-            f"GEMINI.md: {exc} — add <!-- BEGIN:triggers -->/<!-- END:triggers --> markers, then re-run"
-        ]
-    if (
-        updated.encode("utf-8") == GEMINI_MD.read_bytes()
-    ):  # byte-exact, incl. LF (heals CRLF drift)
-        return []
-    if not dry:
-        GEMINI_MD.write_bytes(updated.encode("utf-8"))
-    return ["GEMINI.md: restored compact inherited procedure routing marker"]
-
-
-def detect_gemini_drift() -> list[str]:
-    """The Gemini routing marker expanded or lost its canonical pointer."""
-    if not GEMINI_MD.exists():
-        return []
-    current = GEMINI_MD.read_text(encoding="utf-8", errors="replace")
-    try:
-        updated = _replace_marked(current, "triggers", build_gemini_triggers())
-    except ValueError as exc:
-        return [f"GEMINI.md: {exc}"]
-    if _norm(updated) != _norm(current):
-        return [
-            "GEMINI.md: routing marker is not the compact procedure-catalog pointer — run "
-            "snippets/sync_agent_stubs.py to regenerate"
-        ]
-    return []
-
-
 def build_guide_sections() -> dict[str, str]:
     """Pure: the inventory tables AGENTS_GUIDE.md should hold, derived ENTIRELY from the filesystem
     (skills and commands from the canonical procedures/, projects from scratch). Because the counts + names are computed here, the
@@ -1351,20 +1273,9 @@ def build_guide_sections() -> dict[str, str]:
             wired_rows.append((child.name, ", ".join(present)))
         else:
             unwired.append(child.name)
-    # Preserve the declared reconstruction population when a clone is absent on
-    # this host. Local discovery may add a project, but must not retire one.
-    population = ROOT_REPO / "config" / "workspace_reconstruction.json"
-    if population.is_file():
-        registered = json.loads(population.read_text(encoding="utf-8"))["projects"]
-        present_names = {child.name for child in guide_projects}
-        for record in registered:
-            name = record["id"]
-            if name not in present_names:
-                wired_rows.append((name, "Not installed on this host; registered for reconstruction"))
-        wired_rows.sort()
     projects = (
-        f"**{len(wired_rows)} projects** in the declared and discovered population. Present "
-        f"rulebooks layer local `AGENTS.md` on the global core; absent clones remain explicit:\n\n"
+        f"**{len(wired_rows)} projects** in the discovered population. Present "
+        f"rulebooks layer local `AGENTS.md` on the global core:\n\n"
         + _md_table(("Project", "Rulebook files present"), wired_rows)
     )
     if unwired:
@@ -1480,64 +1391,6 @@ def detect_wrapper_drift(proj: Path) -> list[str]:
     return drift
 
 
-def _canonical_instruction_paths(project: Path) -> list[Path]:
-    """Return project policy surfaces that must stay runtime-neutral."""
-    paths: list[Path] = []
-    for path in project.rglob("*.md"):
-        relative = path.relative_to(project)
-        if any(part.casefold() in PORTABILITY_RUNTIME_DIRS for part in relative.parts):
-            continue
-        is_memory = path.name.casefold() == "memory.md" or any(
-            part.casefold() == "memory" for part in relative.parts[:-1]
-        )
-        if path.name in {"AGENTS.md", "SKILL.md"} or is_memory:
-            paths.append(path)
-    return sorted(paths)
-
-
-def detect_instruction_portability_drift(
-    projects: list[Path] | None = None,
-) -> list[str]:
-    """Reject provider policy leaked into canonical project instructions."""
-    findings: list[str] = []
-    for project in projects if projects is not None else project_dirs():
-        for path in _canonical_instruction_paths(project):
-            text = path.read_text(encoding="utf-8", errors="replace")
-            relative_path = path.relative_to(project)
-            is_memory = path.name.casefold() == "memory.md" or any(
-                part.casefold() == "memory" for part in relative_path.parts[:-1]
-            )
-            for line_number, line in enumerate(text.splitlines(), 1):
-                match = PORTABILITY_PROVIDER_PATTERN.search(line)
-                if match is None:
-                    continue
-                if is_memory and not re.match(
-                    r"^\s*(?:[-*]\s+)?(?:always\b|never\b|must\b|shall\b|use\b|prefer\b|"
-                    r"route\b|default(?:[ _-](?:model|provider|runtime))?\s*[:=]|"
-                    r"(?:provider|model|runtime)[ _-](?:priority|route|default)\s*[:=])",
-                    line, re.IGNORECASE,
-                ):
-                    continue
-                relative = path.relative_to(project).as_posix()
-                findings.append(
-                    f"{project.name}/{relative}:{line_number}: canonical instruction names "
-                    f"runtime/provider token {match.group(0)!r} — express the capability "
-                    "generically and keep provider mechanics in a runtime adapter"
-                )
-    return findings
-
-
-def requested_portability_project(argv: list[str]) -> Path | None:
-    """Resolve the narrow per-project pre-push mode, if requested."""
-    option = "--check-project-portability"
-    if option not in argv:
-        return None
-    index = argv.index(option)
-    if index + 1 >= len(argv):
-        raise ValueError(f"{option} requires a project path")
-    return Path(argv[index + 1]).resolve()
-
-
 def includes_project_wiring(argv: list[str]) -> bool:
     """Whether this invocation may update per-project wrappers and Git hooks."""
     return "--artifacts-only" not in argv
@@ -1553,34 +1406,9 @@ def includes_guide_validation(argv: list[str]) -> bool:
     return "--check" in argv
 
 
-def detect_llm_usage_index_drift(*, check_projects: bool) -> list[str]:
-    """Return central policy/index failures as instruction-system drift."""
-    return [
-        f"LLM usage index: {error}"
-        for error in check_llm_usage_index.validate_index(
-            root=ROOT_REPO,
-            developer_root=PROJECT_ROOT,
-            check_projects=check_projects,
-        )
-    ]
-
-
 def main() -> None:
     # Check before hooks, wrappers, skills or any other managed mutation.
     validate_global_source_layout()
-    portability_project = requested_portability_project(sys.argv)
-    if portability_project is not None:
-        if not portability_project.is_dir():
-            print(f"project root not found: {portability_project}")
-            sys.exit(1)
-        drift = detect_instruction_portability_drift([portability_project])
-        if drift:
-            print("[instruction portability drift]")
-            for finding in drift:
-                print(f"  ! {finding}")
-            sys.exit(1)
-        print(f"instruction portability passed: {portability_project}")
-        return
     dry = "--dry-run" in sys.argv
     check = (
         "--check" in sys.argv
@@ -1658,27 +1486,11 @@ def main() -> None:
             )
             for a in guide_actions:
                 print(f"  - {a}")
-        interface_warnings = interface_authority_warnings()
-        if interface_warnings:
-            print("[project Interface authority — migration warnings, not blocking]")
-            for warning in interface_warnings:
-                print(f"  ! {warning}")
     if readonly and (machine_inventory or guide_validation):
         # `--check --artifacts-only` is the instruction-repo pre-push path. It must
         # still catch a stale tracked guide even though it does not rewrite projects.
         drift += detect_guide_drift()
 
-    gemini_actions = materialize_gemini_triggers(readonly)
-    if gemini_actions:
-        print("[GEMINI.md — compact routing marker inherited from the canonical catalog]")
-        for a in gemini_actions:
-            print(f"  - {a}")
-    if readonly:  # in SYNC mode the trigger table is regenerated (auto-fixed)
-        drift += detect_gemini_drift()
-
-    # Global Gemini guidance embeds the tracked GEMINI.md. Regenerate its trigger
-    # table first so one sync writes a converged global artifact rather than a
-    # stale copy that needs a second run.
     global_actions = materialize_global_rulebook_artifacts(readonly)
     if global_actions:
         print(
@@ -1688,14 +1500,6 @@ def main() -> None:
             print(f"  - {action}")
     if readonly:
         drift += detect_global_rulebook_drift()
-
-    mcp_actions = materialize_mcp_configs(readonly)
-    if mcp_actions:
-        print("[mcp configs — synchronized from snippets/mcp_registry.json]")
-        for a in mcp_actions:
-            print(f"  - {a}")
-    if readonly:
-        drift += detect_mcp_drift()
 
     drift += (
         detect_doc_path_drift()
@@ -1707,13 +1511,9 @@ def main() -> None:
     })
     drift += detect_hook_capability_drift()
     drift += detect_command_orphans()
-    drift += detect_llm_usage_index_drift(check_projects=machine_inventory)
     if machine_inventory:
-        drift += detect_definition_override_drift()
-        drift += detect_instruction_portability_drift()
         drift += detect_semantic_drift()
     else:
-        drift += detect_definition_override_drift(definition_files=[])
         drift += detect_semantic_drift(
             docs=[GLOBAL_MD, AGENTS_MD, GEMINI_MD, CLAUDE_MD, GUIDE_PATH]
             + sorted(PROCEDURES_DIR.rglob("*.md"))

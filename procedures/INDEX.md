@@ -1,17 +1,12 @@
 # Procedure routing
 
-This catalog selects a procedure when native skill discovery is unavailable. `GLOBAL.md` owns authority, secrets, and live-state rules. Read the selected body, then only the references it names for the case at hand. Ordinary coding, research, and answers need no procedure.
+Use this catalog when native skill discovery is unavailable. `GLOBAL.md` owns authority, secrets, and live-state rules. Ordinary coding, research, and answers need no procedure.
 
 | Request or boundary | Procedure |
 |---|---|
-| OpenRouter, Linear, a credential source, or cross-machine work | [machine-operations](machine-operations.md), before execution |
-| `/cleanup`, an end-of-session cleanup, or task storage and retention | [cleanup](cleanup.md) |
-| Assess or rewrite instructions, skills, prompts, or memory placement (`/correct`, `/reflect`) | [context-engineering](context-engineering.md) |
-| Dispatch workers, run an arena or swarm, coordinate shared resources, or schedule LLM work (`/arena`, `/swarm`, `/show-me-your-work`) | [agent-operations](agent-operations.md) |
-| An application LLM purpose, prompt, schema, fallback, or budget | [llm-ops](llm-ops.md) |
-| Model selection, cost comparison, or `/refresh-frontier` | [model-frontier](model-frontier.md) |
-| An explicit Judge, Critic, or evaluation-suite review | [judging](judging.md) |
-| The Chisle efficiency modifier, in the earnings-summary project only | [chisle](chisle.md) |
+| OpenRouter, Linear, a credential source, HTTP secret redaction, or cross-machine/live-host work | [machine-operations](machine-operations.md), before execution |
+| `/cleanup`, an end-of-session cleanup, or storage and worktree retention | [cleanup](cleanup.md) |
+| Dispatch workers, `/arena`, `/swarm`, `/show-me-your-work`, `/ketchup`, shared quotas, or independent review | [agent-operations](agent-operations.md) |
+| Application LLM calls, routing, schemas, evals, model selection/pricing, or `/refresh-frontier` | [llm-ops](llm-ops.md) |
 | Tutoring, quizzing, or drilling to mastery (`teach me`, `tutor me`, `quiz me`, `drill me`, `help me master`) | [socratic-tutor](socratic-tutor.md) |
-
-One procedure owns the deliverable. A second procedure adds only the constraints for a boundary the work touches. Project rulebooks stay binding.
+| Audit or rewrite `AGENTS.md`, skills, prompts, or memory (`/correct`, `/reflect`; repo-local skill in `agent-instructions`) | [context-engineering](context-engineering.md) |

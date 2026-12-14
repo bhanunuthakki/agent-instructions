@@ -13,10 +13,10 @@ import sync_agent_stubs as s
 
 ROOT = Path(__file__).resolve().parents[1]
 
-MAX_CONTRACT_BYTES = 2_200
-MAX_WRAPPER_BYTES = 400
-MAX_GLOBAL_SKILLS = 8
-MAX_LISTING_BYTES = 2_000
+MAX_CONTRACT_BYTES = 1_900
+MAX_WRAPPER_BYTES = 100
+MAX_GLOBAL_SKILLS = 5
+MAX_LISTING_BYTES = 1_100
 
 
 def test_global_contract_stays_inside_its_byte_budget() -> None:
@@ -44,12 +44,12 @@ def test_retired_skills_do_not_return_without_leaving_the_retired_list() -> None
 def test_project_skill_is_generated_only_into_its_project(tmp_path, monkeypatch) -> None:
     monkeypatch.setattr(s, "PROJECT_ROOT", tmp_path)
     monkeypatch.setattr(s, "SKILLS_DIR", tmp_path / "global-skills")
-    monkeypatch.setattr(s, "PROJECT_SKILLS", {"chisle": ("alpha", "absent")})
+    monkeypatch.setattr(s, "PROJECT_SKILLS", {"context-engineering": ("alpha", "absent")})
     (tmp_path / "alpha").mkdir()
 
     artifacts = s.build_claude_artifacts()
 
-    target = tmp_path / "alpha" / ".claude" / "skills" / "chisle" / "SKILL.md"
-    assert artifacts[target].startswith("---\nname: chisle\n")
+    target = tmp_path / "alpha" / ".claude" / "skills" / "context-engineering" / "SKILL.md"
+    assert artifacts[target].startswith("---\nname: context-engineering\n")
     assert not any("absent" in path.parts for path in artifacts)
-    assert tmp_path / "global-skills" / "chisle" / "SKILL.md" not in artifacts
+    assert tmp_path / "global-skills" / "context-engineering" / "SKILL.md" not in artifacts
