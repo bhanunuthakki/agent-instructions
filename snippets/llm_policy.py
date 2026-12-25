@@ -72,6 +72,7 @@ class RoutingPolicy:
     fallback_disabled_env: str
     preferred_provider_order: tuple[str, ...] = ("gemini", "claude")
     disabled_backends: frozenset[str] = frozenset({"codex"})
+    driver_model: str = "gemini-4-neon"
 
 
 def _backend(value: object, *, field: str) -> SubscriptionBackend:
@@ -123,6 +124,12 @@ def load_policy(path: Path = POLICY_PATH) -> RoutingPolicy:
         raise RoutingPolicyError("preferred_provider_order must be a non-empty string list.")
     if not isinstance(raw_disabled, list) or not all(isinstance(v, str) and v for v in raw_disabled):
         raise RoutingPolicyError("disabled_backends must be a list of strings.")
+    raw_roles = raw.get("role_defaults")
+    driver = (
+        str(raw_roles["driver"])
+        if isinstance(raw_roles, dict) and isinstance(raw_roles.get("driver"), str) and raw_roles["driver"]
+        else "gemini-4-neon"
+    )
     return RoutingPolicy(
         default_application_route=route,
         allowed_subscription_backends=allowed,
@@ -131,7 +138,13 @@ def load_policy(path: Path = POLICY_PATH) -> RoutingPolicy:
         fallback_disabled_env=str(env_values[2]),
         preferred_provider_order=tuple(str(v) for v in raw_preferred),
         disabled_backends=frozenset(str(v) for v in raw_disabled),
+        driver_model=driver,
     )
+
+
+def driver_model(policy: RoutingPolicy | None = None) -> str:
+    """Return the fleet-configured driver model (for example, 'gemini-4-neon')."""
+    return (policy or load_policy()).driver_model
 
 
 def preferred_provider_order(policy: RoutingPolicy | None = None) -> tuple[str, ...]:
