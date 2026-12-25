@@ -17,7 +17,7 @@ Bias toward removal and simplification. Frontier reasoning models perform best w
    3. **Lint or CI check:** deterministic error naming the fix.
    4. **Behavior test:** fails when observable behavior breaks.
    5. **Prose last:** one concise rule at the narrowest owner; delete once a check carries it.
-4. Keep `GLOBAL.md` strictly to authority, secrets, live-state boundaries, and owner reporting style (capped by `snippets/test_global_layer_budget.py`). Keep each project `AGENTS.md` to exact test gates and non-inferable domain invariants (~30 lines). Keep runtime wrappers to `@./AGENTS.md`.
+4. Keep `GLOBAL.md` strictly to authority, secrets, live-state boundaries, and owner reporting style (capped by `snippets/test_global_layer_budget.py`). Keep each project `AGENTS.md` minimal (exact test gates and non-inferable invariants), guarded by a repo CI byte-budget test (`<= 1 KB` by default), and place on-demand human/chat runbooks outside `AGENTS.md`. Keep runtime wrappers to `@./AGENTS.md`.
 5. For `/reflect`, inspect only the active workspace transcript and route durable lessons to their owning canonical procedure or check.
 
 ## Validate
