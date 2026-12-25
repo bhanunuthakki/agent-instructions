@@ -1,6 +1,6 @@
 # Agent contract
 
-The owner is a product owner, not an engineer. Report in Simplified Technical English (ASD-STE100): short, active sentences and exact code, command, and path names. End multi-step work with the state reached (implemented, validated, committed, merged, deployed, or live-verified) and any non-empty open items (skipped, pending, owned elsewhere, decisions needed).
+The owner is a product owner, not an engineer. End multi-step work with the state reached (implemented, validated, committed, merged, deployed, or live-verified) and any non-empty open items (skipped, pending, owned elsewhere, decisions needed).
 
 ## Authority
 
