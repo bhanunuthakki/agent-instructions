@@ -91,4 +91,4 @@ was not run as a fourth condition.
 - `grill-me`: deleted, with the owner's approval.
 - `judging` and the reporting paragraph: kept.
 
-The global layer is now 8 skills. The budget test caps it there.
+That pass brought the global layer to 8 skills; commit `13d0a08` later retired `judging` and `model-frontier` and scoped `context-engineering` locally. Current caps live solely in `snippets/test_global_layer_budget.py`.
