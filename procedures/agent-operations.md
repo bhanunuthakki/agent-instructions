@@ -9,7 +9,7 @@ The root agent owns user intent, decomposition, synthesis, authority decisions, 
 
 ## Delegation and dispatch
 
-- Default to one to three parallel workers at depth one; Workers do not recursively fan out by default. Give each worker one outcome, exclusive file or worktree ownership, required evidence, and a stopping condition. Never parallelize overlapping writes.
+- Default to one to three parallel workers at depth one; Workers do not recursively fan out by default. Give each worker one outcome, the user need it serves, the prohibitions that bind it (including project rules its runtime does not load), exclusive file or worktree ownership, required evidence, and a stopping condition. Check each result against that brief before you dispatch dependent work. Never parallelize overlapping writes. Never give a reviewer the implementer's rationale. Give an `/arena` candidate the task requirements, but never the scoring rubric.
 - Before a nontrivial fan-out, ask one short user question first if the answer could materially change scope, spend, or rework (this is a cost check, not a universal receipt or another rigor tier).
 - Cross-service headless delegation uses subscription CLIs (`agy -p`, `snippets/claude_cli.py`, `snippets/codex_cli.py`) rather than unapproved metered APIs.
 - Treat unexplained checkout edits as intentional; stage explicit allowlists. Treat an auto-reconnecting browser or remote-control session as an owned mutable resource requiring verified release before handoff.

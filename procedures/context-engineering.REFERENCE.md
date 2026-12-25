@@ -12,4 +12,5 @@ Current API and prompting constraints only (rechecked 2026-12-13; superseded mod
 
 - Pick one Diátaxis mode per doc/section (Tutorial, How-to, Reference, or Explanation).
 - Use exact codebase symbols, flags, paths, and commands instead of synonyms.
+- State each load-bearing fact once; link to the owning source instead of repeating counts, limits, or rules across sections.
 - Cut AI-slop filler: `-ing` participial tails (*"ensuring..."*, *"highlighting..."*), vague attributions (*"experts say"*), filler verbs (*"delve"*, *"crucial"*, *"pivotal"*, *"serves as"*, *"tapestry"*), and forced groups of three.

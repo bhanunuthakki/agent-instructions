@@ -24,6 +24,8 @@ An application LLM call is complete only when its route, schema, cost, failure p
 
 ## Evals, cheapest-at-parity, and OpenRouter selection
 
+- Before a benchmark, log, or trace supports a decision, state what it filters, truncates, or cannot show.
+- Before a promotion that relies on a score comparison, run the incumbent twice on the same cases with response caching off. A gap no larger than that difference is inconclusive: it proves neither a win nor parity. A larger gap is not proof by itself. Skip this for Exploration.
 - Calibrate eval depth to exposure: **Exploration** (typed boundary + smoke set; cannot promote a production model), **Recurring personal use** (representative corpus + failure/cost telemetry), **External, commercial** (owner-ratified thresholds + calibrated graders + release gates).
 - For prose or judgment comparisons, run brand-blind dual-order pairwise evals (`A`/`B` without model labels). Promote cheaper candidates as reversible routing data only at quality parity; keep the incumbent on insufficient evidence (`<4` cases, `<10` for high stakes).
 - For open-weight candidates, bind evidence to the full `runtime/model/quantization/hardware tuple` including throughput, tail latency, and amortized hardware or hosting cost.
