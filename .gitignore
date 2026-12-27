@@ -17,6 +17,9 @@
 !/.githooks/
 !/config/
 !/.github/
+!/packages/
+/packages/*
+!/packages/fleetllm/
 
 # Machine migration, launchd, MCP topology, and runtime evidence are private.
 MAC_MIGRATION_PLAN.md
@@ -47,4 +50,7 @@ snippets/mcp_registry.json
 __pycache__/
 .pytest_cache/
 .ruff_cache/
+.venv/
+dist/
+*.egg-info/
 *.pyc
