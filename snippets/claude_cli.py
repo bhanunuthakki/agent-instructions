@@ -61,11 +61,31 @@ from collections.abc import Iterator
 
 # Keep the programmatic default on the current workhorse. Interactive orchestration uses
 # Fable; bounded in-app calls should not silently spend the frontier tier.
-DEFAULT_MODEL = "claude-sonnet-5"
+DEFAULT_MODEL = "claude-sonnet-5-6"
 DEFAULT_TIMEOUT_SECONDS = 600
+
+# Provider API keys and rerouting overrides that must never reach a subscription CLI child.
+DROP_ENV: tuple[str, ...] = (
+    "ANTHROPIC_API_KEY",
+    "ANTHROPIC_AUTH_TOKEN",
+    "ANTHROPIC_BASE_URL",
+    "CLAUDE_API_KEY",
+    "CLAUDE_CODE_USE_BEDROCK",
+    "CLAUDE_CODE_USE_VERTEX",
+    "GEMINI_API_KEY",
+    "GOOGLE_API_KEY",
+    "OPENROUTER_API_KEY",
+    "OPENAI_API_KEY",
+    "FMP_API_KEY",
+)
 
 _setup_verified: bool = False
 _claude_cli_path: str | None = None
+
+
+def _clean_env() -> dict[str, str]:
+    """Child environment for subscription CLI calls: strip all metered/reroute vars."""
+    return {k: v for k, v in os.environ.items() if k not in DROP_ENV}
 
 
 class ClaudeExecutionError(RuntimeError):
@@ -154,7 +174,7 @@ def call_claude(
         timed_out = False
         try:
             result = subprocess.run(
-                argv, input=prompt, cwd=working, capture_output=True,
+                argv, input=prompt, cwd=working, env=_clean_env(), capture_output=True,
                 text=True, encoding="utf-8", errors="replace",
                 check=False, timeout=timeout_seconds,
             )
@@ -195,7 +215,7 @@ def _stream_in_directory(
     proc = subprocess.Popen(
         argv, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
         stderr=subprocess.DEVNULL, text=True, encoding="utf-8", errors="replace",
-        bufsize=1, cwd=working, start_new_session=os.name == "posix",
+        bufsize=1, cwd=working, env=_clean_env(), start_new_session=os.name == "posix",
     )
     expired = threading.Event()
 

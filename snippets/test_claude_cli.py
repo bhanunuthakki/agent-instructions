@@ -69,7 +69,44 @@ def test_silent_stream_has_wall_clock_deadline_and_reaps_process(configured_cli,
 
 
 def test_default_membership_model_is_current_workhorse() -> None:
-    assert claude_cli.DEFAULT_MODEL == "claude-sonnet-5"
+    assert claude_cli.DEFAULT_MODEL == "claude-sonnet-5-6"
+
+
+def test_membership_call_strips_drop_env_and_base_url_from_child(configured_cli, monkeypatch) -> None:
+    captured_env: dict[str, str] = {}
+    for var in claude_cli.DROP_ENV:
+        monkeypatch.setenv(var, f"synthetic-{var}")
+    monkeypatch.setenv("KEEP_HARMLESS_VAR", "ok")
+
+    def run(argv, **kwargs):
+        del argv
+        captured_env.update(kwargs["env"])
+        return SimpleNamespace(stdout="answer", returncode=0)
+
+    monkeypatch.setattr(claude_cli.subprocess, "run", run)
+    assert claude_cli.call_claude("prompt") == "answer"
+    for var in claude_cli.DROP_ENV:
+        assert var not in captured_env
+    assert captured_env.get("KEEP_HARMLESS_VAR") == "ok"
+
+
+def test_membership_stream_strips_drop_env_from_child(configured_cli, monkeypatch) -> None:
+    seen_env: dict[str, str] = {}
+    for var in ("ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_BASE_URL", "CLAUDE_CODE_USE_BEDROCK", "CLAUDE_CODE_USE_VERTEX"):
+        monkeypatch.setenv(var, f"synthetic-{var}")
+    real_popen = subprocess.Popen
+    event = '{"type":"stream_event","event":{"type":"content_block_delta","delta":{"type":"text_delta","text":"ok"}}}'
+
+    def fake_cli(argv, **kwargs):
+        del argv
+        seen_env.update(kwargs["env"])
+        program = f"import sys; sys.stdin.read(); print({event!r}, flush=True)"
+        return real_popen([sys.executable, "-c", program], **kwargs)
+
+    monkeypatch.setattr(claude_cli.subprocess, "Popen", fake_cli)
+    assert list(claude_cli.call_claude_stream("prompt", timeout_seconds=5)) == ["ok"]
+    for var in ("ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_BASE_URL", "CLAUDE_CODE_USE_BEDROCK", "CLAUDE_CODE_USE_VERTEX"):
+        assert var not in seen_env
 
 
 def test_empty_output_raises_safe_execution_error(monkeypatch) -> None:
