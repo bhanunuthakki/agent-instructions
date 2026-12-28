@@ -16,6 +16,7 @@ from pathlib import Path
 
 POLICY_PATH = Path(__file__).resolve().parents[1] / "config" / "llm_routing_policy.json"
 JUDGE_ROUTE_PATH = POLICY_PATH.with_name("judge_route.json")
+_MODEL_EFFORTS = frozenset({"none", "low", "medium", "high", "xhigh", "max"})
 
 
 class RoutingPolicyError(RuntimeError):
@@ -60,6 +61,8 @@ def load_advisory_judge_route(path: Path = JUDGE_ROUTE_PATH) -> AdvisoryJudgeRou
     active_policy = load_policy()
     if SubscriptionBackend.CLAUDE not in active_policy.allowed_subscription_backends:
         raise RoutingPolicyError("Advisory Judge backend is not allowed by fleet policy.")
+    if SubscriptionBackend.CLAUDE.value in active_policy.disabled_backends:
+        raise RoutingPolicyError("Advisory Judge backend is disabled by fleet policy.")
     return AdvisoryJudgeRoute(SubscriptionBackend.CLAUDE, raw["model"], raw["reasoning_effort"])
 
 
@@ -73,6 +76,7 @@ class RoutingPolicy:
     preferred_provider_order: tuple[str, ...] = ("gemini", "claude")
     disabled_backends: frozenset[str] = frozenset({"codex"})
     driver_model: str = "gemini-4-neon"
+    model_effort_defaults: tuple[tuple[str, str], ...] = ()
 
 
 def _backend(value: object, *, field: str) -> SubscriptionBackend:
@@ -119,17 +123,23 @@ def load_policy(path: Path = POLICY_PATH) -> RoutingPolicy:
     if not all(isinstance(value, str) and value for value in env_values):
         raise RoutingPolicyError("Canonical environment variable names must be non-empty strings.")
     raw_preferred = raw.get("preferred_provider_order", ["gemini", "claude"])
-    raw_disabled = raw.get("disabled_backends", ["codex"])
+    raw_disabled = raw.get("disabled_backends")
     if not isinstance(raw_preferred, list) or not all(isinstance(v, str) and v for v in raw_preferred):
         raise RoutingPolicyError("preferred_provider_order must be a non-empty string list.")
     if not isinstance(raw_disabled, list) or not all(isinstance(v, str) and v for v in raw_disabled):
-        raise RoutingPolicyError("disabled_backends must be a list of strings.")
+        raise RoutingPolicyError("disabled_backends must be present as a list of strings.")
+    if {backend.value for backend in route} & set(raw_disabled):
+        raise RoutingPolicyError("The default application route contains a disabled backend.")
     raw_roles = raw.get("role_defaults")
-    driver = (
-        str(raw_roles["driver"])
-        if isinstance(raw_roles, dict) and isinstance(raw_roles.get("driver"), str) and raw_roles["driver"]
-        else "gemini-4-neon"
-    )
+    driver = raw_roles.get("driver") if isinstance(raw_roles, dict) else None
+    if not isinstance(driver, str) or not driver.strip():
+        raise RoutingPolicyError("role_defaults.driver must be a non-empty string.")
+    raw_efforts = raw.get("model_effort_defaults", {})
+    if not isinstance(raw_efforts, dict) or not all(
+        name.strip() and isinstance(effort, str) and effort in _MODEL_EFFORTS
+        for name, effort in raw_efforts.items()
+    ):
+        raise RoutingPolicyError("model_effort_defaults must map model names to valid efforts.")
     return RoutingPolicy(
         default_application_route=route,
         allowed_subscription_backends=allowed,
@@ -139,12 +149,25 @@ def load_policy(path: Path = POLICY_PATH) -> RoutingPolicy:
         preferred_provider_order=tuple(str(v) for v in raw_preferred),
         disabled_backends=frozenset(str(v) for v in raw_disabled),
         driver_model=driver,
+        model_effort_defaults=tuple((name.strip(), effort) for name, effort in raw_efforts.items()),
     )
 
 
 def driver_model(policy: RoutingPolicy | None = None) -> str:
     """Return the fleet-configured driver model (for example, 'gemini-4-neon')."""
     return (policy or load_policy()).driver_model
+
+
+def resolve_effort(
+    model: str, *, effort: str | None = None, policy: RoutingPolicy | None = None
+) -> str | None:
+    """Return the explicit effort, else the policy default, else None (CLI default)."""
+    if effort is not None:
+        if effort.strip() not in _MODEL_EFFORTS:
+            raise ValueError(f"effort must be one of {sorted(_MODEL_EFFORTS)}")
+        return effort.strip()
+    active_policy = policy or load_policy()
+    return dict(active_policy.model_effort_defaults).get(model.strip())
 
 
 def preferred_provider_order(policy: RoutingPolicy | None = None) -> tuple[str, ...]:

@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import json
 import shutil
-import subprocess
 from collections.abc import Sequence
 from typing import Any, cast
 
@@ -12,15 +11,16 @@ from fleetllm.core import (
     Completion,
     LLMError,
     Reason,
-    child_env,
     classify_reason,
     run_cli,
     safe_float,
     safe_int,
     sha256_text,
+    validate_request,
 )
 
 TRANSPORT = "subscription_cli"
+_EFFORTS: frozenset[str] = frozenset({"low", "medium", "high", "xhigh", "max"})
 _ALLOWED_WEB_TOOLS: frozenset[str] = frozenset({"WebSearch", "WebFetch"})
 _FIXED_FLAGS: tuple[str, ...] = (
     "--output-format",
@@ -47,21 +47,20 @@ def signed_in(*, timeout_s: int = 60) -> bool:
     binary = shutil.which("claude")
     if binary is None:
         return False
+    argv = [binary, "auth", "status", "--json"]
     try:
-        proc = subprocess.run(
-            [binary, "auth", "status", "--json"],
-            capture_output=True,
-            text=True,
-            encoding="utf-8",
-            errors="replace",
-            timeout=timeout_s,
-            env=child_env(),
-            check=False,
-        )
+        proc, _elapsed_ms = run_cli(argv, model="", transport=TRANSPORT, timeout_s=timeout_s)
         payload: object = json.loads(proc.stdout)
-    except (OSError, subprocess.TimeoutExpired, ValueError):
+    except (LLMError, ValueError):
         return False
-    return isinstance(payload, dict) and cast(dict[str, Any], payload).get("loggedIn") is True
+    if not isinstance(payload, dict):
+        return False
+    status = cast(dict[str, Any], payload)
+    plan = status.get("subscriptionType")
+    has_plan = isinstance(plan, str) and bool(plan.strip())
+    return status.get("loggedIn") is True and (
+        has_plan or status.get("authMethod") == "claude.ai"
+    )
 
 
 def complete(
@@ -70,14 +69,10 @@ def complete(
     model: str,
     timeout_s: int = 600,
     allowed_tools: Sequence[str] = (),
+    effort: str | None = None,
 ) -> Completion:
     """Execute one prompt via subscription ``claude -p --output-format json``."""
-    if not prompt.strip():
-        raise ValueError("prompt must not be empty")
-    if not model.strip():
-        raise ValueError("model must be explicitly specified")
-    if timeout_s <= 0:
-        raise ValueError("timeout_s must be positive")
+    validate_request(prompt, model=model, timeout_s=timeout_s, effort=effort, efforts=_EFFORTS)
     tools = tuple(allowed_tools)
     if any(tool not in _ALLOWED_WEB_TOOLS for tool in tools):
         raise ValueError("Only explicit WebSearch and WebFetch tools are supported.")
@@ -89,6 +84,8 @@ def complete(
     argv = [binary, "-p", "--model", model, *_FIXED_FLAGS, "--tools", ",".join(tools)]
     if tools:
         argv.extend(["--allowedTools", ",".join(tools)])
+    if effort is not None:
+        argv.extend(["--effort", effort])
 
     proc, elapsed_ms = run_cli(
         argv, model=model, transport=TRANSPORT, timeout_s=timeout_s, stdin_text=prompt
@@ -117,12 +114,17 @@ def complete(
 
     raw_usage = body.get("usage")
     usage = cast(dict[str, Any], raw_usage) if isinstance(raw_usage, dict) else {}
+    input_tokens = safe_int(usage.get("input_tokens"))
+    cache_creation = safe_int(usage.get("cache_creation_input_tokens"))
+    if input_tokens is not None and cache_creation is not None:
+        input_tokens += cache_creation
+    served = body.get("model")
     return Completion(
         text=text,
-        model=model,
+        model=served.strip() if isinstance(served, str) and served.strip() else model,
         transport=TRANSPORT,
         elapsed_ms=elapsed_ms,
-        input_tokens=safe_int(usage.get("input_tokens")),
+        input_tokens=input_tokens,
         cached_input_tokens=safe_int(usage.get("cache_read_input_tokens")),
         output_tokens=safe_int(usage.get("output_tokens")),
         cost_usd=safe_float(body.get("total_cost_usd")),

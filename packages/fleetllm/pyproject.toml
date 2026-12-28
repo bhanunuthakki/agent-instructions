@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "fleetllm"
-version = "0.1.0"
+version = "0.1.1"
 description = "Stdlib-only subscription CLI transports, JSON repair, policy loader, and pure eval math."
 requires-python = ">=3.11"
 dependencies = []
@@ -22,7 +22,7 @@ typeCheckingMode = "strict"
 include = ["src", "tests"]
 
 [tool.ruff]
-line-length = 105
+line-length = 100
 target-version = "py311"
 
 [tool.ruff.lint]

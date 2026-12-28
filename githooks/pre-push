@@ -61,6 +61,8 @@ if [ "$root" = "$hook_repo" ]; then
   run "$python_bin" "$public_boundary"
   run "$python_bin" "$stubs" --check --artifacts-only
   run "$python_bin" -m pytest "$instructions_home/snippets" -q
+  run env PYTHONPATH="$instructions_home/packages/fleetllm/src" \
+    "$python_bin" -m pytest "$instructions_home/packages/fleetllm/tests" -q
 fi
 
 printf 'pre-push gate passed.\n' >&2

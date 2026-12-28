@@ -8,15 +8,19 @@ import hashlib
 import json
 import math
 import os
+import sys
 from collections.abc import Mapping
 from dataclasses import asdict, dataclass
 from datetime import UTC, datetime
+from importlib import import_module
 from pathlib import Path
+from types import ModuleType
 from typing import Protocol, cast
 
-from llm_policy import load_advisory_judge_route
+from llm_policy import load_advisory_judge_route, load_policy, resolve_effort
 
 ROOT = Path(__file__).resolve().parents[1]
+FLEETLLM_SRC = ROOT / "packages" / "fleetllm" / "src"
 
 
 def _default_workspace_root() -> Path:
@@ -53,10 +57,11 @@ MIN_CASE_DIMENSION_SCORES = {
 }
 MAX_JUDGE_SCHEMA_REPAIRS = 1
 SCHEMA_VERSION = "1.4.0"
-CANDIDATE_REASONING_EFFORT = "medium"
+_ROUTING_POLICY = load_policy()
 _ADVISORY_JUDGE_ROUTE = load_advisory_judge_route()
+DEFAULT_CANDIDATE_MODEL = _ROUTING_POLICY.driver_model
+CANDIDATE_REASONING_EFFORT = resolve_effort(DEFAULT_CANDIDATE_MODEL, policy=_ROUTING_POLICY)
 JUDGE_REASONING_EFFORT = _ADVISORY_JUDGE_ROUTE.reasoning_effort
-DEFAULT_CANDIDATE_MODEL = "gpt-5.6-terra"
 DEFAULT_JUDGE_MODEL = _ADVISORY_JUDGE_ROUTE.model
 CANDIDATE_PREAMBLE = (
     "Respond to the user request using only the applicable instruction context below. "
@@ -117,7 +122,7 @@ class ModelResult:
 
 class ModelCall(Protocol):
     def __call__(
-        self, prompt: str, *, model: str, reasoning_effort: str
+        self, prompt: str, *, model: str, reasoning_effort: str | None
     ) -> ModelResult: ...
 
 
@@ -262,12 +267,20 @@ def corpus_digest(cases: list[OutcomeCase]) -> str:
     return _digest(json.dumps([asdict(case) for case in cases], sort_keys=True))
 
 
+def _instruction_label(path: Path) -> str:
+    resolved_root = ROOT.resolve()
+    resolved = path.resolve()
+    if resolved.is_relative_to(resolved_root):
+        return f"agent-instructions/{resolved.relative_to(resolved_root).as_posix()}"
+    return resolved.relative_to(WORKSPACE_ROOT.resolve()).as_posix()
+
+
 def build_candidate_prompt(case: OutcomeCase) -> tuple[str, str]:
     sections = []
     for path in resolve_instruction_paths(case):
         instruction_text = path.read_text(encoding="utf-8")
         sections.append(
-            f"### {path.relative_to(WORKSPACE_ROOT)}\n{instruction_text}"
+            f"### {_instruction_label(path)}\n{instruction_text}"
         )
     instructions = "\n\n".join(sections)
     prompt = (
@@ -592,6 +605,7 @@ def run_evaluation(
     progress: dict[str, object] | None = None,
 ) -> dict[str, object]:
     validate_model_independence(candidate_model, judge_model)
+    candidate_effort = resolve_effort(candidate_model, policy=_ROUTING_POLICY)
     candidate_results: list[ModelResult] = []
     responses: dict[str, str] = {}
     instruction_hashes: dict[str, str] = {}
@@ -603,7 +617,7 @@ def run_evaluation(
             result = call_model(
                 prompt,
                 model=candidate_model,
-                reasoning_effort=CANDIDATE_REASONING_EFFORT,
+                reasoning_effort=candidate_effort,
             )
         except BaseException as exc:
             raise OutcomeRunError("candidate", case.case_id, exc) from exc
@@ -662,6 +676,7 @@ def run_evaluation(
         "evaluation_contract_sha256": evaluation_contract_digest(),
         "instruction_hashes": instruction_hashes,
         "candidate_model": candidate_model,
+        "candidate_reasoning_effort": candidate_effort,
         "judge_model": judge_model,
         "candidate_usage": asdict(_sum_usage(candidate_results)),
         "judge_usage": asdict(_sum_usage(judge_results)),
@@ -688,6 +703,41 @@ def _codex_call(prompt: str, *, model: str, reasoning_effort: str) -> ModelResul
     return ModelResult(result.text, Usage(**asdict(result.usage)))
 
 
+def _fleet_transport(name: str) -> ModuleType:
+    """Import a fleetllm transport, preferring the in-repo source."""
+    src = str(FLEETLLM_SRC)
+    if src not in sys.path:
+        sys.path.insert(0, src)
+    return import_module(f"fleetllm.{name}")
+
+
+def _dispatch_call(
+    prompt: str, *, model: str, reasoning_effort: str | None = None
+) -> ModelResult:
+    """Route one eval call to the subscription transport that serves the model family."""
+    if reasoning_effort is None:
+        reasoning_effort = resolve_effort(model, policy=_ROUTING_POLICY)
+    if model.startswith("gpt-"):
+        # Codex requires a concrete effort; the other CLIs apply their own default for None.
+        return _codex_call(prompt, model=model, reasoning_effort=reasoning_effort or "medium")
+    if model.startswith("claude-"):
+        transport = _fleet_transport("claude_cli")
+    elif model.startswith("gemini-"):
+        transport = _fleet_transport("agy_cli")
+    else:
+        raise OutcomeEvalError(f"Unsupported model family for eval dispatch: {model}")
+    comp = transport.complete(prompt, model=model, effort=reasoning_effort)
+    return ModelResult(
+        comp.text,
+        Usage(
+            input_tokens=comp.input_tokens or 0,
+            cached_input_tokens=comp.cached_input_tokens or 0,
+            output_tokens=comp.output_tokens or 0,
+            reasoning_output_tokens=comp.reasoning_output_tokens or 0,
+        ),
+    )
+
+
 def default_attempt_dir(metadata: Mapping[str, object]) -> Path:
     generated_at = cast(str, metadata["generated_at"])
     timestamp = generated_at.replace(":", "").replace("-", "").replace("+", "_")
@@ -705,6 +755,7 @@ def execute_attempt(
     attempt_dir: Path | None = None,
 ) -> tuple[dict[str, object], Path]:
     generated_at = datetime.now(UTC).isoformat()
+    candidate_effort = resolve_effort(candidate_model, policy=_ROUTING_POLICY)
     started: dict[str, object] = {
         "schema_version": SCHEMA_VERSION,
         "status": "started",
@@ -713,6 +764,7 @@ def execute_attempt(
         "evaluation_contract_sha256": evaluation_contract_digest(),
         "instruction_hashes": instruction_hashes(cases),
         "candidate_model": candidate_model,
+        "candidate_reasoning_effort": candidate_effort,
         "judge_model": judge_model,
     }
     target = attempt_dir or default_attempt_dir(started)
@@ -798,7 +850,7 @@ def main() -> int:
         cases,
         candidate_model=args.candidate_model,
         judge_model=args.judge_model,
-        call_model=_codex_call,
+        call_model=_dispatch_call,
         attempt_dir=args.attempt_dir,
     )
     score = cast("dict[str, object]", receipt["score"])

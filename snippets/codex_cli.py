@@ -44,7 +44,7 @@ WebSearchMode: TypeAlias = Literal[
     "live",
 ]
 
-DEFAULT_MODEL = "gpt-5.6-terra"
+DEFAULT_MODEL = "gpt-6.2-sol"
 DEFAULT_REASONING_EFFORT: ReasoningEffort = "medium"
 DEFAULT_WEB_SEARCH: WebSearchMode = "disabled"
 DEFAULT_TIMEOUT_SECONDS = 600

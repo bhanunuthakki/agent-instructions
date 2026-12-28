@@ -90,6 +90,62 @@ def test_membership_call_strips_drop_env_and_base_url_from_child(configured_cli,
     assert captured_env.get("KEEP_HARMLESS_VAR") == "ok"
 
 
+def test_drop_env_matches_the_fleetllm_package(monkeypatch) -> None:
+    monkeypatch.syspath_prepend(
+        str(Path(__file__).resolve().parents[1] / "packages" / "fleetllm" / "src")
+    )
+    from fleetllm import core as fleetllm_core
+
+    assert set(claude_cli.DROP_ENV) == set(fleetllm_core.DROP_ENV)
+    assert len(claude_cli.DROP_ENV) == len(set(claude_cli.DROP_ENV))
+
+
+def test_clean_env_strips_unlisted_credential_shaped_names(monkeypatch) -> None:
+    dropped = ("NEWVENDOR_API_KEY", "NEWVENDOR_SECRET", "NEWVENDOR_SECRET_KEY", "newvendor_auth_token")
+    kept = ("NEWVENDOR_API_KEY_PATH", "KEEP_HARMLESS_VAR")
+    for var in (*dropped, *kept):
+        monkeypatch.setenv(var, "synthetic")
+    env = claude_cli._clean_env()
+    assert not {name.upper() for name in dropped} & {name.upper() for name in env}
+    assert set(kept) <= set(env)
+
+
+@pytest.mark.parametrize("effort", [None, "low", "medium", "high", "xhigh", "max"])
+def test_effort_is_passed_only_when_requested(configured_cli, monkeypatch, effort) -> None:
+    calls = []
+
+    def run(argv, **_kwargs):
+        calls.append(argv)
+        return SimpleNamespace(stdout="answer", returncode=0)
+
+    monkeypatch.setattr(claude_cli.subprocess, "run", run)
+    assert claude_cli.call_claude("prompt", effort=effort) == "answer"
+    if effort is None:
+        assert "--effort" not in calls[0]
+    else:
+        assert calls[0][calls[0].index("--effort") + 1] == effort
+
+
+def test_stream_passes_effort_to_the_cli(configured_cli, monkeypatch) -> None:
+    calls = []
+
+    def fake_stream(argv, *_args):
+        calls.append(argv)
+        yield "ok"
+
+    monkeypatch.setattr(claude_cli, "_stream_in_directory", fake_stream)
+    assert list(claude_cli.call_claude_stream("prompt", effort="high")) == ["ok"]
+    assert calls[0][calls[0].index("--effort") + 1] == "high"
+
+
+def test_unknown_effort_is_rejected_before_dispatch(monkeypatch) -> None:
+    monkeypatch.setattr(claude_cli, "_verify_setup_once", lambda: pytest.fail("must validate first"))
+    with pytest.raises(ValueError, match="effort"):
+        claude_cli.call_claude("prompt", effort="extreme")
+    with pytest.raises(ValueError, match="effort"):
+        list(claude_cli.call_claude_stream("prompt", effort="extreme"))
+
+
 def test_membership_stream_strips_drop_env_from_child(configured_cli, monkeypatch) -> None:
     seen_env: dict[str, str] = {}
     for var in ("ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_BASE_URL", "CLAUDE_CODE_USE_BEDROCK", "CLAUDE_CODE_USE_VERTEX"):

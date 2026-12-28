@@ -3,12 +3,16 @@
 from __future__ import annotations
 
 import json
+import re
 from collections.abc import Callable
-from typing import TypeVar
+from typing import Any, TypeVar, cast
 
 from fleetllm.core import Completion
 
 T = TypeVar("T")
+_OPENER_RE = re.compile(r"[{\[]")
+_OBJECT_START_RE = re.compile(r'[\[\s]*\{\s*"')
+_REPAIR_REPLY_CHARS = 2000
 
 
 def strip_fence(text: str) -> str:
@@ -25,18 +29,38 @@ def strip_fence(text: str) -> str:
 def extract_json(text: str) -> str:
     """Extract the first complete JSON object or array from an LLM reply.
 
-    Raises ``ValueError`` when no valid JSON container is found.
+    Bracketed prose (``[notes]``) is skipped, and an array without objects (``[1]``) is returned
+    only when no object follows it. Raises ``ValueError`` when no valid JSON container is found.
     """
     stripped = strip_fence(text)
-    starts = [idx for opener in ("{", "[") if (idx := stripped.find(opener)) >= 0]
-    if not starts:
+    decoder = json.JSONDecoder()
+    plain_array: str | None = None
+    pos = 0
+    while (opener := _OPENER_RE.search(stripped, pos)) is not None:
+        start = opener.start()
+        try:
+            value, pos = decoder.raw_decode(stripped, start)
+        except json.JSONDecodeError as exc:
+            # A broken object is a bad reply, not prose: never salvage one of its fragments.
+            if _OBJECT_START_RE.match(stripped, start):
+                raise ValueError(f"LLM response contained invalid JSON: {exc.msg}") from None
+            pos = start + 1
+            continue
+        if isinstance(value, dict) or any(isinstance(item, dict) for item in value):
+            return stripped[start:pos]
+        plain_array = plain_array or stripped[start:pos]
+    if plain_array is None:
         raise ValueError("LLM response contained no JSON object or array")
-    candidate = stripped[min(starts) :]
+    return plain_array
+
+
+def extract_object(text: str) -> dict[str, Any]:
+    """Return the JSON object in an LLM reply, or an empty dict when there is none."""
     try:
-        _value, consumed = json.JSONDecoder().raw_decode(candidate)
-    except json.JSONDecodeError as exc:
-        raise ValueError(f"LLM response contained invalid JSON: {exc.msg}") from None
-    return candidate[:consumed]
+        loaded: object = json.loads(extract_json(text))
+    except ValueError:
+        return {}
+    return cast(dict[str, Any], loaded) if isinstance(loaded, dict) else {}
 
 
 def validated(
@@ -65,7 +89,8 @@ def validated(
             if attempt >= max_repairs:
                 raise
             current_prompt = (
-                f"{prompt}\n\nYour previous response failed JSON schema validation:\n"
-                f"{exc}\nReturn ONLY valid corrected JSON."
+                f"{prompt}\n\nYour previous response failed JSON schema validation:\n{exc}\n\n"
+                f"Your previous response was:\n{completion.text[:_REPAIR_REPLY_CHARS]}\n\n"
+                "Return ONLY valid corrected JSON."
             )
     raise AssertionError("unreachable")

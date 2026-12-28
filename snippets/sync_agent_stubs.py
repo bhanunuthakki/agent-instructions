@@ -568,10 +568,17 @@ def relocate_markdown_links(text: str, source_dir: Path) -> str:
     relocated = MARKDOWN_LINK.sub(replace, text)
     # Backticked repository paths are also used as operational references. Bare
     # AGENTS.md remains project-relative; concrete shared paths belong to this clone.
+    # Never rewrite backticked text inside a markdown link label (`[`path`](...)`).
+    def replace_backticked(match: re.Match[str]) -> str:
+        rel = match.group(1)
+        if any(char in rel for char in "*<>"):
+            return match.group(0)
+        base = ROOT_REPO if (ROOT_REPO / rel).exists() and not (source_dir / rel).exists() else source_dir
+        return f"`{(base / rel).resolve().as_posix()}`"
+
     return re.sub(
-        r"`((?:procedures|config|snippets)/[^`\s]+)`",
-        lambda match: f"`{(source_dir / match.group(1)).resolve().as_posix()}`"
-        if not any(char in match.group(1) for char in "*<>") else match.group(0),
+        r"(?<!\[)`((?:procedures|config|snippets|packages)/[^`\s]+)`",
+        replace_backticked,
         relocated,
     )
 

@@ -5,49 +5,18 @@ from __future__ import annotations
 import math
 import re
 from collections.abc import Collection, Sequence
+from itertools import combinations
 
-_STOPWORDS: frozenset[str] = frozenset(
-    (
-        "a",
-        "an",
-        "and",
-        "are",
-        "as",
-        "at",
-        "be",
-        "by",
-        "for",
-        "from",
-        "has",
-        "have",
-        "in",
-        "is",
-        "it",
-        "its",
-        "of",
-        "on",
-        "or",
-        "the",
-        "their",
-        "this",
-        "to",
-        "with",
-    )
-)
+_STOPWORDS: frozenset[str] = frozenset({
+    "a", "an", "and", "are", "as", "at", "be", "by", "for", "from", "has", "have",
+    "in", "is", "it", "its", "of", "on", "or", "the", "their", "this", "to", "with",
+})
 
 
 def pairwise_agreement(groups: Sequence[Sequence[str]]) -> float | None:
     """Proportion of within-group unordered pairs that agree exactly."""
-    agreed = 0
-    total = 0
-    for labels in groups:
-        n = len(labels)
-        for i in range(n):
-            for j in range(i + 1, n):
-                total += 1
-                if labels[i] == labels[j]:
-                    agreed += 1
-    return agreed / total if total else None
+    pairs = [pair for labels in groups for pair in combinations(labels, 2)]
+    return sum(a == b for a, b in pairs) / len(pairs) if pairs else None
 
 
 def extreme_flip_count(
@@ -78,10 +47,8 @@ def ordinal_krippendorff_alpha(groups: Sequence[Sequence[int]]) -> float | None:
         return None
     all_values = [v for unit in units for v in unit]
     n_total = len(all_values)
-    if n_total < 2:
-        return None
     distinct = sorted(set(all_values))
-    if len(distinct) <= 1:
+    if len(distinct) == 1:
         return 0.0
 
     counts = {v: all_values.count(v) for v in distinct}
@@ -94,20 +61,9 @@ def ordinal_krippendorff_alpha(groups: Sequence[Sequence[int]]) -> float | None:
         diff = between - (counts[lo] + counts[hi]) / 2.0
         return diff * diff
 
-    do_num = 0.0
-    for unit in units:
-        m = len(unit)
-        do_num += sum(delta_sq(unit[i], unit[j]) for i in range(m) for j in range(m) if i != j) / (m - 1)
-    do = do_num / n_total
-
-    de_num = sum(
-        counts[vi] * counts[vj] * delta_sq(vi, vj)
-        for i, vi in enumerate(distinct)
-        for j, vj in enumerate(distinct)
-        if i != j
-    )
-    de = de_num / (n_total * (n_total - 1))
-    return 0.0 if de <= 0 else 1.0 - (do / de)
+    do_num = sum(sum(delta_sq(a, b) for a in u for b in u) / (len(u) - 1) for u in units)
+    de_num = sum(counts[a] * counts[b] * delta_sq(a, b) for a in distinct for b in distinct)
+    return 1.0 - (do_num / n_total) / (de_num / (n_total * (n_total - 1)))
 
 
 def within_group_sd(groups: Sequence[Sequence[float]]) -> float | None:
@@ -149,13 +105,14 @@ def _reason_tokens(items: Sequence[str]) -> frozenset[str]:
 
 
 def reason_overlap(groups: Sequence[Sequence[Sequence[str]]], *, top_k: int = 3) -> float | None:
-    """Mean pairwise Jaccard overlap of top-k reason tokens across repeat runs."""
+    """Mean pairwise Jaccard overlap of the tokens in each run's first ``top_k`` reason strings.
+
+    An empty run scores 0.0 against a non-empty one; pairs where both are empty are skipped.
+    """
     overlaps: list[float] = []
     for runs in groups:
-        token_sets = [_reason_tokens(run[:top_k]) for run in runs if run]
-        for i in range(len(token_sets)):
-            for j in range(i + 1, len(token_sets)):
-                union = token_sets[i] | token_sets[j]
-                if union:
-                    overlaps.append(len(token_sets[i] & token_sets[j]) / len(union))
+        token_sets = [_reason_tokens(run[:top_k]) for run in runs]
+        for left, right in combinations(token_sets, 2):
+            if union := left | right:
+                overlaps.append(len(left & right) / len(union))
     return sum(overlaps) / len(overlaps) if overlaps else None

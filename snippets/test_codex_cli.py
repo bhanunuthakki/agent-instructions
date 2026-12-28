@@ -90,12 +90,13 @@ def test_setup_prefers_the_managed_local_cli(
 def test_exec_arguments_disable_agent_tools_and_persistence() -> None:
     argv = codex_cli._build_exec_argv(
         cli_path="codex.cmd",
-        model="gpt-5.6-terra",
+        model=codex_cli.DEFAULT_MODEL,
         reasoning_effort="medium",
         working_directory=Path("C:/tmp/isolated"),
     )
 
     assert argv[0:2] == ["codex.cmd", "exec"]
+    assert argv[argv.index("--model") + 1] == "gpt-6.2-sol"
     assert "--ephemeral" in argv
     assert "--ignore-user-config" not in argv
     assert "--ignore-rules" in argv

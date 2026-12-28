@@ -10,8 +10,10 @@ An application LLM call is complete only when its route, schema, cost, failure p
 ## Entry point and fleet routing
 
 - Route every application LLM call through one typed repository entry point taking a closed `Purpose` enum, validated inputs, and an output schema—never hardcode model IDs at feature call sites.
-- Fleet provider preference is `gemini > claude` (`gemini-4-neon` driver, `gemini-4-hydrogen` workhorse via `GEMINI_API_KEY`; `claude` via `snippets/claude_cli.py` for subscription-only or external-family fallback; `codex` disabled by default). Subscription callers resolve provider order through `snippets/llm_policy.py` (`config/llm_routing_policy.json`) without duplicating provider tuples or adding custom routing env vars.
-- Membership wrappers (`agy -p`, `snippets/claude_cli.py`, `snippets/codex_cli.py`) run answer-only in isolated temp directories and require `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, and `CODEX_API_KEY` unset so billing never switches silently.
+- [`packages/fleetllm`](../packages/fleetllm) is the canonical transport and policy package (`fleetllm.claude_cli`, `fleetllm.agy_cli`, `fleetllm.policy`). `snippets/claude_cli.py` and `snippets/llm_policy.py` remain compatibility shims for existing sibling imports.
+- Fleet provider preference is `gemini > claude` (`gemini-4-neon` driver, `gemini-4-hydrogen` workhorse via `GEMINI_API_KEY`; `claude` via `fleetllm.claude_cli` for subscription-only or external-family fallback; `codex` disabled by default). Subscription callers resolve provider order through `fleetllm.policy` (`config/llm_routing_policy.json`) without duplicating provider tuples or adding custom routing env vars.
+- Set durable per-model reasoning effort in `model_effort_defaults` (`config/llm_routing_policy.json`) and read it with `resolve_effort`; an explicit effort wins, and an unlisted model returns `None` so the CLI uses its own default.
+- Membership wrappers (`fleetllm.agy_cli`, `fleetllm.claude_cli`, `snippets/codex_cli.py`) run answer-only in isolated temp directories and strip metered API keys and reroute env vars (`DROP_ENV` + credential suffixes; legacy `snippets/codex_cli.py` and `snippets/claude_cli.py` also guard against `ANTHROPIC_API_KEY`/`CODEX_API_KEY` set) so billing never switches silently.
 - OpenRouter is an opt-in last-resort metered fallback after membership failure, dispatched through one wrapper with `on_exceed = block` and per-use alerting.
 - Explicit Judge routes stay separate (`config/judge_route.json` or project judge authority) and never inherit ordinary application fallback.
 
@@ -25,7 +27,7 @@ An application LLM call is complete only when its route, schema, cost, failure p
 ## Evals, cheapest-at-parity, and OpenRouter selection
 
 - Before a benchmark, log, or trace supports a decision, state what it filters, truncates, or cannot show.
-- Before a promotion that relies on a score comparison, run the incumbent twice on the same cases with response caching off. A gap no larger than that difference is inconclusive: it proves neither a win nor parity. A larger gap is not proof by itself. Skip this for Exploration.
+- Before a promotion that relies on a score comparison, run the incumbent twice on the same cases with response caching off: a gap no larger than that repeat spread is inconclusive. For high-stakes promotions, verify repeatability across multiple runs (`fleetllm.evals.stats.within_group_sd`). Skip this for Exploration.
 - Calibrate eval depth to exposure: **Exploration** (typed boundary + smoke set; cannot promote a production model), **Recurring personal use** (representative corpus + failure/cost telemetry), **External, commercial** (owner-ratified thresholds + calibrated graders + release gates).
 - For prose or judgment comparisons, run brand-blind dual-order pairwise evals (`A`/`B` without model labels). Promote cheaper candidates as reversible routing data only at quality parity; keep the incumbent on insufficient evidence (`<4` cases, `<10` for high stakes).
 - For open-weight candidates, bind evidence to the full `runtime/model/quantization/hardware tuple` including throughput, tail latency, and amortized hardware or hosting cost.
