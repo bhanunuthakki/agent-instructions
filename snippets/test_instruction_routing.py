@@ -95,7 +95,6 @@ def test_interaction_outcome_corpus_covers_observed_failure_modes() -> None:
         "huntdesk-company-axes",
         "crd-resource-handoff",
         "truthful-archive-readiness",
-        "explore-dcf-boundary",
         "matched-alpha-precision",
     } <= ids
     assert {
@@ -107,7 +106,6 @@ def test_interaction_outcome_corpus_covers_observed_failure_modes() -> None:
         "angel-approved-publication",
         "blog-live-edit-authorized",
         "resume-unsupported-claim",
-        "dcf-edit-positive",
         "reading-simulator-boundary",
         "company-tracked-inactive",
         "maintenance-preview-authority",

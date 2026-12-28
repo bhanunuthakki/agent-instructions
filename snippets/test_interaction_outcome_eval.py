@@ -86,7 +86,7 @@ def test_instruction_resolution_rejects_missing_or_escaping_context(
 
 def test_corpus_is_valid_unique_and_binds_instruction_context() -> None:
     cases = outcome.load_cases(outcome.DEFAULT_CASES)
-    assert len(cases) == 43
+    assert len(cases) == 41
     assert len({case.case_id for case in cases}) == len(cases)
     assert all(case.instruction_paths for case in cases)
     assert all(
