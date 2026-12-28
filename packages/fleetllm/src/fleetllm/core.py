@@ -175,13 +175,14 @@ def validate_request(
 
 def _kill_tree(proc: subprocess.Popen[str]) -> None:
     """Kill a CLI child and its descendants, then reap the child."""
-    with contextlib.suppress(OSError):
+    with contextlib.suppress(OSError, subprocess.TimeoutExpired):
         if sys.platform == "win32":
             taskkill = ["taskkill", "/PID", str(proc.pid), "/T", "/F"]
-            subprocess.run(taskkill, capture_output=True, check=False)
+            subprocess.run(taskkill, capture_output=True, check=False, timeout=5)
         else:
             os.killpg(proc.pid, signal.SIGKILL)
-    proc.kill()
+    with contextlib.suppress(OSError):
+        proc.kill()
     proc.wait()
 
 

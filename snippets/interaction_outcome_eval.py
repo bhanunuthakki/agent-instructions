@@ -605,6 +605,7 @@ def run_evaluation(
     progress: dict[str, object] | None = None,
 ) -> dict[str, object]:
     validate_model_independence(candidate_model, judge_model)
+    candidate_effort = resolve_effort(candidate_model, policy=_ROUTING_POLICY)
     candidate_results: list[ModelResult] = []
     responses: dict[str, str] = {}
     instruction_hashes: dict[str, str] = {}
@@ -616,7 +617,7 @@ def run_evaluation(
             result = call_model(
                 prompt,
                 model=candidate_model,
-                reasoning_effort=CANDIDATE_REASONING_EFFORT,
+                reasoning_effort=candidate_effort,
             )
         except BaseException as exc:
             raise OutcomeRunError("candidate", case.case_id, exc) from exc
@@ -675,6 +676,7 @@ def run_evaluation(
         "evaluation_contract_sha256": evaluation_contract_digest(),
         "instruction_hashes": instruction_hashes,
         "candidate_model": candidate_model,
+        "candidate_reasoning_effort": candidate_effort,
         "judge_model": judge_model,
         "candidate_usage": asdict(_sum_usage(candidate_results)),
         "judge_usage": asdict(_sum_usage(judge_results)),
@@ -702,13 +704,11 @@ def _codex_call(prompt: str, *, model: str, reasoning_effort: str) -> ModelResul
 
 
 def _fleet_transport(name: str) -> ModuleType:
-    """Import a fleetllm transport, using the in-repo source when it is not installed."""
-    try:
-        return import_module(f"fleetllm.{name}")
-    except ModuleNotFoundError:
-        if str(FLEETLLM_SRC) not in sys.path:
-            sys.path.append(str(FLEETLLM_SRC))
-        return import_module(f"fleetllm.{name}")
+    """Import a fleetllm transport, preferring the in-repo source."""
+    src = str(FLEETLLM_SRC)
+    if src not in sys.path:
+        sys.path.insert(0, src)
+    return import_module(f"fleetllm.{name}")
 
 
 def _dispatch_call(
@@ -755,6 +755,7 @@ def execute_attempt(
     attempt_dir: Path | None = None,
 ) -> tuple[dict[str, object], Path]:
     generated_at = datetime.now(UTC).isoformat()
+    candidate_effort = resolve_effort(candidate_model, policy=_ROUTING_POLICY)
     started: dict[str, object] = {
         "schema_version": SCHEMA_VERSION,
         "status": "started",
@@ -763,6 +764,7 @@ def execute_attempt(
         "evaluation_contract_sha256": evaluation_contract_digest(),
         "instruction_hashes": instruction_hashes(cases),
         "candidate_model": candidate_model,
+        "candidate_reasoning_effort": candidate_effort,
         "judge_model": judge_model,
     }
     target = attempt_dir or default_attempt_dir(started)

@@ -46,7 +46,8 @@ def test_resolve_effort_prefers_override_then_policy_default(tmp_path: Path) -> 
     assert llm_policy.resolve_effort("gemini-4-neon", policy=policy) == "high"
     assert llm_policy.resolve_effort("gemini-4-neon", effort=" low ", policy=policy) == "low"
     assert llm_policy.resolve_effort("unlisted-model", policy=policy) is None
-    assert llm_policy.resolve_effort("gemini-4-neon") is None
+    assert llm_policy.resolve_effort("gemini-4-neon") == "high"
+    assert llm_policy.resolve_effort("unlisted-model") is None
     with pytest.raises(ValueError, match="effort"):
         llm_policy.resolve_effort("gemini-4-neon", effort="extreme", policy=policy)
 

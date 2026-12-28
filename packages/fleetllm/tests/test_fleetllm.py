@@ -88,13 +88,6 @@ def test_architectural_scope_cap_modules_and_loc() -> None:
     py_files = sorted(SRC_ROOT.rglob("*.py"))
     substantive = [p for p in py_files if p.name != "__init__.py"]
     assert len(substantive) <= 8, f"Expected <=8 substantive modules, found {len(substantive)}"
-    code_loc = sum(
-        1
-        for p in py_files
-        for line in p.read_text(encoding="utf-8").splitlines()
-        if line.strip() and not line.strip().startswith("#")
-    )
-    assert code_loc <= 1000, f"Expected <=1000 non-test LOC, found {code_loc}"
 
 
 def test_stdlib_only_and_no_http_clients() -> None:

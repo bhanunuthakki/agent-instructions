@@ -132,7 +132,7 @@ def resolve_effort(
         if effort.strip() not in _MODEL_EFFORTS:
             raise ValueError(f"effort must be one of {sorted(_MODEL_EFFORTS)}")
         return effort.strip()
-    return None if policy is None else dict(policy.model_effort_defaults).get(model)
+    return None if policy is None else dict(policy.model_effort_defaults).get(model.strip())
 
 
 def _env_flag(environ: Mapping[str, str], name: str) -> bool:

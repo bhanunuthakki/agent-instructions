@@ -23,9 +23,6 @@ jobs:
           python-version: "3.13"
       - run: python -m pip install -r requirements-test.lock
       - run: python -m pytest snippets -q -m "not machine"
-      - run: python -m pytest packages/fleetllm/tests -q
-        env:
-          PYTHONPATH: packages/fleetllm/src
 
   public-boundary:
     if: github.event_name != 'schedule'

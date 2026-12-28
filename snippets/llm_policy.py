@@ -166,7 +166,8 @@ def resolve_effort(
         if effort.strip() not in _MODEL_EFFORTS:
             raise ValueError(f"effort must be one of {sorted(_MODEL_EFFORTS)}")
         return effort.strip()
-    return None if policy is None else dict(policy.model_effort_defaults).get(model)
+    active_policy = policy or load_policy()
+    return dict(active_policy.model_effort_defaults).get(model.strip())
 
 
 def preferred_provider_order(policy: RoutingPolicy | None = None) -> tuple[str, ...]:

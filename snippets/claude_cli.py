@@ -113,7 +113,7 @@ def _clean_env() -> dict[str, str]:
     return {
         k: v
         for k, v in os.environ.items()
-        if k not in DROP_ENV and not k.upper().endswith(_DROP_ENV_SUFFIXES)
+        if k.upper() not in DROP_ENV and not k.upper().endswith(_DROP_ENV_SUFFIXES)
     }
 
 

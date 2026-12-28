@@ -39,7 +39,7 @@ jobs:
         with:
           python-version: ${{ matrix.python-version }}
       - name: Install test and build tools
-        run: python -m pip install pytest pyright ruff build==1.2.2.post1
+        run: python -m pip install pytest pyright ruff build
       - name: Check tag, pyproject, and module version parity
         if: startsWith(github.ref, 'refs/tags/fleetllm-v')
         working-directory: packages/fleetllm
@@ -100,7 +100,7 @@ jobs:
       - name: Build wheel
         working-directory: packages/fleetllm
         run: |
-          python -m pip install build==1.2.2.post1
+          python -m pip install build
           python -m build --wheel --outdir dist
       - name: Attach wheel to GitHub Release
         env:
