@@ -96,18 +96,27 @@ def test_corpus_is_valid_unique_and_binds_instruction_context() -> None:
     )
 
 
-def test_default_judge_uses_typed_advisory_route_and_candidate_is_explicit() -> None:
-    from llm_policy import load_advisory_judge_route
+def test_default_judge_and_candidate_come_from_fleet_config() -> None:
+    from llm_policy import load_advisory_judge_route, load_policy
     assert outcome.DEFAULT_JUDGE_MODEL == load_advisory_judge_route().model
-    assert outcome.DEFAULT_CANDIDATE_MODEL == "gemini-4-hydrogen"
+    assert outcome.DEFAULT_CANDIDATE_MODEL == load_policy().driver_model == "gemini-4-neon"
+    assert outcome.CANDIDATE_REASONING_EFFORT == "high"
 
 
 @pytest.mark.parametrize(
-    ("model", "transport_name"),
-    [("claude-opus-5-6", "claude_cli"), ("gemini-4-hydrogen", "agy_cli")],
+    ("model", "transport_name", "reasoning_effort", "sent_effort"),
+    [
+        ("claude-opus-5-6", "claude_cli", "high", "high"),
+        ("gemini-4-hydrogen", "agy_cli", "high", "high"),
+        ("gemini-4-neon", "agy_cli", "low", "low"),
+        # Without an explicit effort: the policy default, or None so the CLI uses its own.
+        ("gemini-4-neon", "agy_cli", None, "high"),
+        ("gemini-4-hydrogen", "agy_cli", None, None),
+        ("claude-opus-5-6", "claude_cli", None, None),
+    ],
 )
 def test_dispatch_routes_fleet_models_to_their_subscription_transport(
-    monkeypatch, model, transport_name
+    monkeypatch, model, transport_name, reasoning_effort, sent_effort
 ) -> None:
     transport = outcome._fleet_transport(transport_name)
     completion = import_module("fleetllm.core").Completion(
@@ -120,14 +129,19 @@ def test_dispatch_routes_fleet_models_to_their_subscription_transport(
         outcome, "_codex_call", lambda *_a, **_k: pytest.fail("wrong transport")
     )
 
-    result = outcome._dispatch_call("prompt", model=model, reasoning_effort="high")
+    result = outcome._dispatch_call("prompt", model=model, reasoning_effort=reasoning_effort)
 
-    complete.assert_called_once_with("prompt", model=model, effort="high")
+    complete.assert_called_once_with("prompt", model=model, effort=sent_effort)
     # Token counts the CLI did not report become zero.
     assert result == outcome.ModelResult("answer", outcome.Usage(7, 0, 3, 0))
 
 
-def test_dispatch_routes_gpt_models_to_codex(monkeypatch) -> None:
+@pytest.mark.parametrize(
+    ("reasoning_effort", "sent_effort"), [("high", "high"), (None, "medium")]
+)
+def test_dispatch_routes_gpt_models_to_codex(
+    monkeypatch, reasoning_effort, sent_effort
+) -> None:
     expected = outcome.ModelResult("answer", outcome.Usage(1, 0, 1, 0))
     calls: list[tuple[str, str, str]] = []
 
@@ -136,9 +150,11 @@ def test_dispatch_routes_gpt_models_to_codex(monkeypatch) -> None:
         return expected
 
     monkeypatch.setattr(outcome, "_codex_call", fake_codex)
-    result = outcome._dispatch_call("prompt", model="gpt-6.2-sol", reasoning_effort="medium")
+    result = outcome._dispatch_call(
+        "prompt", model="gpt-6.2-sol", reasoning_effort=reasoning_effort
+    )
     assert result is expected
-    assert calls == [("prompt", "gpt-6.2-sol", "medium")]
+    assert calls == [("prompt", "gpt-6.2-sol", sent_effort)]
 
 
 @pytest.mark.parametrize("model", ["llama-5", "claude", ""])
@@ -391,7 +407,7 @@ def test_live_flow_generates_isolated_candidates_then_blind_judges() -> None:
     calls: list[tuple[str, str]] = []
 
     def fake_call(
-        prompt: str, *, model: str, reasoning_effort: str
+        prompt: str, *, model: str, reasoning_effort: str | None
     ) -> outcome.ModelResult:
         calls.append((model, prompt))
         if len(calls) <= len(cases):
@@ -454,7 +470,7 @@ def test_judge_schema_failure_gets_one_recorded_format_repair() -> None:
     calls: list[str] = []
 
     def fake_call(
-        prompt: str, *, model: str, reasoning_effort: str
+        prompt: str, *, model: str, reasoning_effort: str | None
     ) -> outcome.ModelResult:
         calls.append(prompt)
         if len(calls) == 1:
@@ -511,7 +527,7 @@ def test_failed_attempt_preserves_started_and_terminal_error(tmp_path: Path) -> 
     attempt_dir = tmp_path / "attempt"
 
     def fail_call(
-        prompt: str, *, model: str, reasoning_effort: str
+        prompt: str, *, model: str, reasoning_effort: str | None
     ) -> outcome.ModelResult:
         raise RuntimeError("transport unavailable")
 
@@ -544,7 +560,7 @@ def test_second_invalid_judge_output_ends_attempt_with_raw_evidence(
     call_count = 0
 
     def malformed_judge(
-        prompt: str, *, model: str, reasoning_effort: str
+        prompt: str, *, model: str, reasoning_effort: str | None
     ) -> outcome.ModelResult:
         nonlocal call_count
         call_count += 1

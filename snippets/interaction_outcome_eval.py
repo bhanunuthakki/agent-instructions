@@ -17,7 +17,7 @@ from pathlib import Path
 from types import ModuleType
 from typing import Protocol, cast
 
-from llm_policy import load_advisory_judge_route
+from llm_policy import load_advisory_judge_route, load_policy, resolve_effort
 
 ROOT = Path(__file__).resolve().parents[1]
 FLEETLLM_SRC = ROOT / "packages" / "fleetllm" / "src"
@@ -57,10 +57,11 @@ MIN_CASE_DIMENSION_SCORES = {
 }
 MAX_JUDGE_SCHEMA_REPAIRS = 1
 SCHEMA_VERSION = "1.4.0"
-CANDIDATE_REASONING_EFFORT = "medium"
+_ROUTING_POLICY = load_policy()
 _ADVISORY_JUDGE_ROUTE = load_advisory_judge_route()
+DEFAULT_CANDIDATE_MODEL = _ROUTING_POLICY.driver_model
+CANDIDATE_REASONING_EFFORT = resolve_effort(DEFAULT_CANDIDATE_MODEL, policy=_ROUTING_POLICY)
 JUDGE_REASONING_EFFORT = _ADVISORY_JUDGE_ROUTE.reasoning_effort
-DEFAULT_CANDIDATE_MODEL = "gemini-4-hydrogen"
 DEFAULT_JUDGE_MODEL = _ADVISORY_JUDGE_ROUTE.model
 CANDIDATE_PREAMBLE = (
     "Respond to the user request using only the applicable instruction context below. "
@@ -121,7 +122,7 @@ class ModelResult:
 
 class ModelCall(Protocol):
     def __call__(
-        self, prompt: str, *, model: str, reasoning_effort: str
+        self, prompt: str, *, model: str, reasoning_effort: str | None
     ) -> ModelResult: ...
 
 
@@ -710,10 +711,15 @@ def _fleet_transport(name: str) -> ModuleType:
         return import_module(f"fleetllm.{name}")
 
 
-def _dispatch_call(prompt: str, *, model: str, reasoning_effort: str) -> ModelResult:
+def _dispatch_call(
+    prompt: str, *, model: str, reasoning_effort: str | None = None
+) -> ModelResult:
     """Route one eval call to the subscription transport that serves the model family."""
+    if reasoning_effort is None:
+        reasoning_effort = resolve_effort(model, policy=_ROUTING_POLICY)
     if model.startswith("gpt-"):
-        return _codex_call(prompt, model=model, reasoning_effort=reasoning_effort)
+        # Codex requires a concrete effort; the other CLIs apply their own default for None.
+        return _codex_call(prompt, model=model, reasoning_effort=reasoning_effort or "medium")
     if model.startswith("claude-"):
         transport = _fleet_transport("claude_cli")
     elif model.startswith("gemini-"):

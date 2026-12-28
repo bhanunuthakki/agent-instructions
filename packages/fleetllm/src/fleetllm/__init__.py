@@ -8,6 +8,7 @@ from fleetllm.policy import (
     is_subscription_fallback_disabled,
     load_judge_route,
     load_policy,
+    resolve_effort,
     subscription_route,
 )
 from fleetllm.structured import extract_json, strip_fence, validated
@@ -27,6 +28,7 @@ __all__ = [
     "is_subscription_fallback_disabled",
     "load_judge_route",
     "load_policy",
+    "resolve_effort",
     "sha256_text",
     "strip_fence",
     "subscription_route",

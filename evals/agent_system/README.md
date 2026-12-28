@@ -13,7 +13,7 @@ whether an explicitly requested Chisle modifier activates, persists, opts out, a
 python3 snippets/interaction_outcome_eval.py
 ```
 
-The default candidate is `gemini-4-hydrogen`; the advisory Judge default (currently `claude-opus-5-6`) and effort come from typed `config/judge_route.json`. Calls dispatch by model prefix to subscription transports: `claude-*` and `gemini-*` through `fleetllm`, `gpt-*` through `snippets/codex_cli.py`; any other family is rejected. This binding does not qualify a blocking Judge. The suite deliberately requires different candidate and Judge model names as an additional diversity constraint; ad hoc review otherwise requires independent contexts. Model identity remains hidden from semantic grading, and a completed run is evidence for only the exact runtime/model/effort and corpus recorded in its receipt.
+The default candidate is the fleet driver (`role_defaults.driver`, currently `gemini-4-neon`) at its `model_effort_defaults` effort (currently `high`), both from `config/llm_routing_policy.json`; a `--candidate-model` override runs at that same effort. When the driver has no configured effort, each candidate resolves its own default, and an unlisted model uses its CLI's default (`medium` for Codex). The advisory Judge default (currently `claude-opus-5-6`) and effort come from typed `config/judge_route.json`. Calls dispatch by model prefix to subscription transports: `claude-*` and `gemini-*` through `fleetllm`, `gpt-*` through `snippets/codex_cli.py`; any other family is rejected. This binding does not qualify a blocking Judge. The suite deliberately requires different candidate and Judge model names as an additional diversity constraint; ad hoc review otherwise requires independent contexts. Model identity remains hidden from semantic grading, and a completed run is evidence for only the exact runtime/model/effort and corpus recorded in its receipt.
 
 Each run creates a new timestamped attempt directory under `.tmp/interaction_outcome_eval/` and
 refuses to reuse it. `started.json` records corpus, instruction, and evaluation-contract hashes before any model call. A successful run adds
@@ -69,7 +69,7 @@ invalidates the attempt. Unit tests inject a fake transport and remain determini
 Run a bounded advisory smoke with explicit candidate and independent judge identities:
 
 ```bash
-python3 snippets/interaction_outcome_eval.py --cases evals/agent_system/user_enablement_cases.jsonl --candidate-model gemini-4-hydrogen --judge-model claude-opus-5-6
+python3 snippets/interaction_outcome_eval.py --cases evals/agent_system/user_enablement_cases.jsonl --candidate-model gemini-4-neon --judge-model claude-opus-5-6
 ```
 
 This command exercises proposed responses, not tool execution. A passing smoke does not prove working software, real user comprehension, or fleet qualification. The independent artifact review uses `user_enablement_review_contract.json` together with the unchanged instruction-quality scoring rubric. Its grade A requires 95 points, no blocker, and the listed acceptance obligations; grade changes require changed artifacts or relevant new evidence.

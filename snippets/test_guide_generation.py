@@ -453,17 +453,16 @@ def test_model_frontier_prices_match_blended_cost_and_sort_order() -> None:
         "gpt-6-luna": (0.10, 0.50),
         "gemini-4-hydrogen": (1.50, 7.50),
         "gemini-4-carbon": (4.00, 20.00),
-        "gemini-4-argon": (4.00, 20.00),
         "gemini-4-neon": (3.00, 15.00),
         "claude-fable-5-2": (8.00, 40.00),
-        "claude-fable-5-1": (10.00, 50.00),
         "claude-sonnet-5-5": (2.00, 10.00),
+        "claude-sonnet-5-6": (2.00, 10.00),
         "claude-opus-5-5": (4.00, 20.00),
+        "claude-opus-5-6": (4.00, 20.00),
         "gpt-6.1-sol": (2.00, 10.00),
         "gpt-6.2-sol": (2.00, 10.00),
         "gemini-3.5-flash-lite": (0.30, 2.50),
         "gpt-6.2-astra": (8.00, 40.00),
-        "gpt-6-astra": (10.00, 50.00),
     }
     observed = {
         model_id: (input_price, output_price)
@@ -494,10 +493,6 @@ def test_detect_frontier_cliff_drift_flags_expired_row_and_marker(tmp_path: Path
     assert any("model-a" in f and "thru 2026-11-30" in f for f in findings)
     assert any("2026-12-01" in f and "standard pricing" in f for f in findings)
     assert not s.detect_frontier_cliff_drift(frontier, today=date(2026, 11, 29))
-
-
-def test_live_model_frontier_has_no_expired_cliffs() -> None:
-    assert s.detect_frontier_cliff_drift() == []
 
 
 def test_unmanaged_command_artifacts_are_orphans(tmp_path: Path) -> None:

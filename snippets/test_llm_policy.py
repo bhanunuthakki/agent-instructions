@@ -41,6 +41,28 @@ def test_disabled_backend_in_default_route_is_rejected(tmp_path: Path) -> None:
         llm_policy.load_policy(_write_policy(tmp_path, disabled_backends=["claude"]))
 
 
+def test_resolve_effort_prefers_override_then_policy_default(tmp_path: Path) -> None:
+    policy = llm_policy.load_policy()
+    assert llm_policy.resolve_effort("gemini-4-neon", policy=policy) == "high"
+    assert llm_policy.resolve_effort("gemini-4-neon", effort=" low ", policy=policy) == "low"
+    assert llm_policy.resolve_effort("unlisted-model", policy=policy) is None
+    assert llm_policy.resolve_effort("gemini-4-neon") is None
+    with pytest.raises(ValueError, match="effort"):
+        llm_policy.resolve_effort("gemini-4-neon", effort="extreme", policy=policy)
+
+    # Snapshots committed before the field existed still load.
+    older = llm_policy.load_policy(_write_policy(tmp_path, model_effort_defaults=None))
+    assert older.model_effort_defaults == ()
+
+
+@pytest.mark.parametrize(
+    "defaults", [["high"], {"": "high"}, {"m": "extreme"}, {"m": None}, {"m": ["high"]}]
+)
+def test_invalid_model_effort_defaults_fail_loudly(tmp_path: Path, defaults: object) -> None:
+    with pytest.raises(llm_policy.RoutingPolicyError, match="model_effort_defaults"):
+        llm_policy.load_policy(_write_policy(tmp_path, model_effort_defaults=defaults))
+
+
 def test_advisory_judge_rejects_disabled_backend(monkeypatch: pytest.MonkeyPatch) -> None:
     policy = replace(llm_policy.load_policy(), disabled_backends=frozenset({"claude"}))
     monkeypatch.setattr(llm_policy, "load_policy", lambda: policy)

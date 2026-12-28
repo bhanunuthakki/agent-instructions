@@ -30,6 +30,7 @@ from fleetllm import (
     is_subscription_fallback_disabled,
     load_judge_route,
     load_policy,
+    resolve_effort,
     sha256_text,
     strip_fence,
     subscription_route,
@@ -548,6 +549,45 @@ def test_policy_disabled_backends_fail_closed(tmp_path: Path) -> None:
         load_policy(_config_variant(tmp_path, name, drop="disabled_backends"))
     with pytest.raises(PolicyError, match="disabled backends"):
         load_policy(_config_variant(tmp_path, name, disabled_backends=["claude"]))
+
+
+def test_policy_rejects_missing_or_blank_required_entries(tmp_path: Path) -> None:
+    name = "llm_routing_policy.json"
+    for section in ("role_defaults", "canonical_environment"):
+        with pytest.raises(PolicyError, match=f"{section} must be an object"):
+            load_policy(_config_variant(tmp_path, name, drop=section))
+    with pytest.raises(PolicyError, match=r"role_defaults\.driver"):
+        load_policy(_config_variant(tmp_path, name, role_defaults={"driver": " "}))
+    blank_env = {"instructions_home": " "}
+    with pytest.raises(PolicyError, match=r"canonical_environment\.instructions_home"):
+        load_policy(_config_variant(tmp_path, name, canonical_environment=blank_env))
+
+
+def test_resolve_effort_prefers_override_then_policy_default(tmp_path: Path) -> None:
+    policy = load_policy(REPO_ROOT / "config" / "llm_routing_policy.json")
+    assert dict(policy.model_effort_defaults)["gemini-4-neon"] == "high"
+    assert resolve_effort("gemini-4-neon", policy=policy) == "high"
+    assert resolve_effort("gemini-4-neon", effort=" low ", policy=policy) == "low"
+    assert resolve_effort("unlisted-model", policy=policy) is None
+    assert resolve_effort("unlisted-model", effort="none", policy=policy) == "none"
+    assert resolve_effort("gemini-4-neon") is None
+    for bad_effort in ("extreme", ""):
+        with pytest.raises(ValueError, match="effort"):
+            resolve_effort("gemini-4-neon", effort=bad_effort, policy=policy)
+
+    # Snapshots committed before the field existed still load.
+    name = "llm_routing_policy.json"
+    older = load_policy(_config_variant(tmp_path, name, drop="model_effort_defaults"))
+    assert older.model_effort_defaults == ()
+
+
+@pytest.mark.parametrize(
+    "defaults", [None, ["high"], {"": "high"}, {"m": "extreme"}, {"m": None}, {"m": ["high"]}]
+)
+def test_policy_rejects_invalid_model_effort_defaults(tmp_path: Path, defaults: object) -> None:
+    path = _config_variant(tmp_path, "llm_routing_policy.json", model_effort_defaults=defaults)
+    with pytest.raises(PolicyError, match="model_effort_defaults"):
+        load_policy(path)
 
 
 def test_subscription_route_applies_overrides_and_fails_closed(tmp_path: Path) -> None:

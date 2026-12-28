@@ -14,6 +14,7 @@ from pathlib import Path
 from typing import Any, cast
 
 _VALID_EFFORTS: frozenset[str] = frozenset({"low", "medium", "high", "xhigh", "max"})
+_MODEL_EFFORTS: frozenset[str] = _VALID_EFFORTS | {"none"}
 
 
 class PolicyError(RuntimeError):
@@ -31,6 +32,7 @@ class RoutingPolicy:
     instructions_home_env: str
     primary_backend_env: str
     fallback_disabled_env: str
+    model_effort_defaults: tuple[tuple[str, str], ...] = ()
 
 
 @dataclass(frozen=True)
@@ -53,9 +55,7 @@ def _read_json_dict(path: str | Path, label: str) -> dict[str, Any]:
     return cast(dict[str, Any], raw)
 
 
-def _str_list(
-    source: dict[str, Any], field: str, *, allow_empty: bool = False
-) -> tuple[str, ...]:
+def _str_list(source: dict[str, Any], field: str, *, allow_empty: bool = False) -> tuple[str, ...]:
     raw: object = source.get(field)
     if not isinstance(raw, list):
         raise PolicyError(f"{field} must be a list of non-empty strings")
@@ -68,6 +68,20 @@ def _str_list(
     if not allow_empty and not out:
         raise PolicyError(f"{field} must not be empty")
     return tuple(out)
+
+
+def _section(raw: dict[str, Any], field: str) -> dict[str, object]:
+    section: object = raw.get(field)
+    if not isinstance(section, dict):
+        raise PolicyError(f"{field} must be an object")
+    return cast(dict[str, object], section)
+
+
+def _entry(raw: dict[str, Any], field: str, key: str) -> str:
+    value = _section(raw, field).get(key)
+    if not isinstance(value, str) or not value.strip():
+        raise PolicyError(f"{field}.{key} must be a non-empty string")
+    return value.strip()
 
 
 def load_policy(path: str | Path) -> RoutingPolicy:
@@ -86,42 +100,39 @@ def load_policy(path: str | Path) -> RoutingPolicy:
     if disabled & set(route):
         raise PolicyError("default_application_route must not contain disabled backends")
 
-    raw_roles = raw.get("role_defaults")
-    if not isinstance(raw_roles, dict):
-        raise PolicyError("role_defaults must be an object")
-    roles = cast(dict[str, Any], raw_roles)
-    driver, workhorse = roles.get("driver"), roles.get("workhorse")
-    if not (
-        isinstance(driver, str)
-        and driver.strip()
-        and isinstance(workhorse, str)
-        and workhorse.strip()
-    ):
-        raise PolicyError("role_defaults.driver and workhorse must be non-empty strings")
-
-    raw_env = raw.get("canonical_environment")
-    if not isinstance(raw_env, dict):
-        raise PolicyError("canonical_environment must be an object")
-    env_map = cast(dict[str, Any], raw_env)
-    env_keys = (
-        env_map.get("instructions_home"),
-        env_map.get("primary_subscription_backend"),
-        env_map.get("subscription_fallback_disabled"),
-    )
-    if not all(isinstance(v, str) and v.strip() for v in env_keys):
-        raise PolicyError("canonical_environment entries must be non-empty strings")
+    # Optional: committed snapshots older than this field have no effort defaults.
+    efforts: dict[str, object] = {}
+    if "model_effort_defaults" in raw:
+        efforts = _section(raw, "model_effort_defaults")
+    for name, effort in efforts.items():
+        if not name.strip() or not isinstance(effort, str) or effort not in _MODEL_EFFORTS:
+            raise PolicyError("model_effort_defaults must map model names to valid efforts")
 
     return RoutingPolicy(
         default_application_route=route,
         allowed_subscription_backends=allowed,
         preferred_provider_order=preferred,
         disabled_backends=disabled,
-        driver_model=driver.strip(),
-        workhorse_model=workhorse.strip(),
-        instructions_home_env=str(env_keys[0]).strip(),
-        primary_backend_env=str(env_keys[1]).strip(),
-        fallback_disabled_env=str(env_keys[2]).strip(),
+        driver_model=_entry(raw, "role_defaults", "driver"),
+        workhorse_model=_entry(raw, "role_defaults", "workhorse"),
+        instructions_home_env=_entry(raw, "canonical_environment", "instructions_home"),
+        primary_backend_env=_entry(raw, "canonical_environment", "primary_subscription_backend"),
+        fallback_disabled_env=_entry(
+            raw, "canonical_environment", "subscription_fallback_disabled"
+        ),
+        model_effort_defaults=tuple((name.strip(), str(e)) for name, e in efforts.items()),
     )
+
+
+def resolve_effort(
+    model: str, *, effort: str | None = None, policy: RoutingPolicy | None = None
+) -> str | None:
+    """Return the explicit effort, else the policy default, else ``None`` (CLI default)."""
+    if effort is not None:
+        if effort.strip() not in _MODEL_EFFORTS:
+            raise ValueError(f"effort must be one of {sorted(_MODEL_EFFORTS)}")
+        return effort.strip()
+    return None if policy is None else dict(policy.model_effort_defaults).get(model)
 
 
 def _env_flag(environ: Mapping[str, str], name: str) -> bool:
