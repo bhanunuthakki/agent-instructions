@@ -53,14 +53,20 @@
       "capability": "fleet_policy_and_cli_wrappers",
       "owner_repo": "agent-instructions",
       "canonical_paths": [
-        "snippets/llm_policy.py",
-        "snippets/claude_cli.py",
-        "snippets/codex_cli.py"
+        "packages/fleetllm/src/fleetllm/core.py",
+        "packages/fleetllm/src/fleetllm/claude_cli.py",
+        "packages/fleetllm/src/fleetllm/agy_cli.py",
+        "packages/fleetllm/src/fleetllm/structured.py",
+        "packages/fleetllm/src/fleetllm/policy.py",
+        "packages/fleetllm/src/fleetllm/evals/rubric.py",
+        "packages/fleetllm/src/fleetllm/evals/pairwise.py",
+        "packages/fleetllm/src/fleetllm/evals/stats.py"
       ],
       "governed_by": [
-        "agent-instructions/config/llm_routing_policy.json"
+        "agent-instructions/config/llm_routing_policy.json",
+        "agent-instructions/config/judge_route.json"
       ],
-      "summary": "Central fleet provider-preference resolver and subscription CLI wrappers."
+      "summary": "Stdlib-only fleetllm package (<=8 modules, <=1,000 LOC, immutable GitHub Release wheels): subscription CLI transports (claude, agy), DROP_ENV isolation, JSON extraction/repair, loud policy loader, and pure eval math (rubric, dual-order pairwise, stability stats)."
     }
   ]
 }
