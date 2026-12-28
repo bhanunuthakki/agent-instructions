@@ -8,15 +8,19 @@ import hashlib
 import json
 import math
 import os
+import sys
 from collections.abc import Mapping
 from dataclasses import asdict, dataclass
 from datetime import UTC, datetime
+from importlib import import_module
 from pathlib import Path
+from types import ModuleType
 from typing import Protocol, cast
 
 from llm_policy import load_advisory_judge_route
 
 ROOT = Path(__file__).resolve().parents[1]
+FLEETLLM_SRC = ROOT / "packages" / "fleetllm" / "src"
 
 
 def _default_workspace_root() -> Path:
@@ -56,7 +60,7 @@ SCHEMA_VERSION = "1.4.0"
 CANDIDATE_REASONING_EFFORT = "medium"
 _ADVISORY_JUDGE_ROUTE = load_advisory_judge_route()
 JUDGE_REASONING_EFFORT = _ADVISORY_JUDGE_ROUTE.reasoning_effort
-DEFAULT_CANDIDATE_MODEL = "gpt-5.6-terra"
+DEFAULT_CANDIDATE_MODEL = "gemini-4-hydrogen"
 DEFAULT_JUDGE_MODEL = _ADVISORY_JUDGE_ROUTE.model
 CANDIDATE_PREAMBLE = (
     "Respond to the user request using only the applicable instruction context below. "
@@ -262,12 +266,20 @@ def corpus_digest(cases: list[OutcomeCase]) -> str:
     return _digest(json.dumps([asdict(case) for case in cases], sort_keys=True))
 
 
+def _instruction_label(path: Path) -> str:
+    resolved_root = ROOT.resolve()
+    resolved = path.resolve()
+    if resolved.is_relative_to(resolved_root):
+        return f"agent-instructions/{resolved.relative_to(resolved_root).as_posix()}"
+    return resolved.relative_to(WORKSPACE_ROOT.resolve()).as_posix()
+
+
 def build_candidate_prompt(case: OutcomeCase) -> tuple[str, str]:
     sections = []
     for path in resolve_instruction_paths(case):
         instruction_text = path.read_text(encoding="utf-8")
         sections.append(
-            f"### {path.relative_to(WORKSPACE_ROOT)}\n{instruction_text}"
+            f"### {_instruction_label(path)}\n{instruction_text}"
         )
     instructions = "\n\n".join(sections)
     prompt = (
@@ -688,6 +700,38 @@ def _codex_call(prompt: str, *, model: str, reasoning_effort: str) -> ModelResul
     return ModelResult(result.text, Usage(**asdict(result.usage)))
 
 
+def _fleet_transport(name: str) -> ModuleType:
+    """Import a fleetllm transport, using the in-repo source when it is not installed."""
+    try:
+        return import_module(f"fleetllm.{name}")
+    except ModuleNotFoundError:
+        if str(FLEETLLM_SRC) not in sys.path:
+            sys.path.append(str(FLEETLLM_SRC))
+        return import_module(f"fleetllm.{name}")
+
+
+def _dispatch_call(prompt: str, *, model: str, reasoning_effort: str) -> ModelResult:
+    """Route one eval call to the subscription transport that serves the model family."""
+    if model.startswith("gpt-"):
+        return _codex_call(prompt, model=model, reasoning_effort=reasoning_effort)
+    if model.startswith("claude-"):
+        transport = _fleet_transport("claude_cli")
+    elif model.startswith("gemini-"):
+        transport = _fleet_transport("agy_cli")
+    else:
+        raise OutcomeEvalError(f"Unsupported model family for eval dispatch: {model}")
+    comp = transport.complete(prompt, model=model, effort=reasoning_effort)
+    return ModelResult(
+        comp.text,
+        Usage(
+            input_tokens=comp.input_tokens or 0,
+            cached_input_tokens=comp.cached_input_tokens or 0,
+            output_tokens=comp.output_tokens or 0,
+            reasoning_output_tokens=comp.reasoning_output_tokens or 0,
+        ),
+    )
+
+
 def default_attempt_dir(metadata: Mapping[str, object]) -> Path:
     generated_at = cast(str, metadata["generated_at"])
     timestamp = generated_at.replace(":", "").replace("-", "").replace("+", "_")
@@ -798,7 +842,7 @@ def main() -> int:
         cases,
         candidate_model=args.candidate_model,
         judge_model=args.judge_model,
-        call_model=_codex_call,
+        call_model=_dispatch_call,
         attempt_dir=args.attempt_dir,
     )
     score = cast("dict[str, object]", receipt["score"])

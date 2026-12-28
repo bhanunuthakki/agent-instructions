@@ -7,13 +7,17 @@ deliberate edit that needs new evidence under the registered prune rule.
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 import sync_agent_stubs as s
 
 ROOT = Path(__file__).resolve().parents[1]
+DEPLOYED_ROOT = "/Applications/agent-instructions"
 
 MAX_CONTRACT_BYTES = 1_900
+MAX_DEPLOYED_CONTRACT_BYTES = 2_150
+MAX_REPO_AGENTS_BYTES = 2_050
 MAX_WRAPPER_BYTES = 100
 MAX_GLOBAL_SKILLS = 5
 MAX_LISTING_BYTES = 1_100
@@ -23,6 +27,32 @@ def test_global_contract_stays_inside_its_byte_budget() -> None:
     assert len((ROOT / "GLOBAL.md").read_bytes()) <= MAX_CONTRACT_BYTES
     for wrapper in ("CLAUDE.md", "GEMINI.md"):
         assert len((ROOT / wrapper).read_bytes()) <= MAX_WRAPPER_BYTES, wrapper
+
+
+def test_repo_rulebook_stays_inside_its_byte_budget() -> None:
+    assert len((ROOT / "AGENTS.md").read_bytes()) <= MAX_REPO_AGENTS_BYTES
+
+
+def test_deployed_contract_stays_inside_its_byte_budget() -> None:
+    # Relocated links embed the checkout path, so measure at the deployed path, not a worktree's.
+    for path, content in s.build_global_rulebook_artifacts().items():
+        deployed = content.replace(s.ROOT_REPO.as_posix(), DEPLOYED_ROOT)
+        assert len(deployed.encode("utf-8")) <= MAX_DEPLOYED_CONTRACT_BYTES, path.name
+
+
+def test_eval_corpora_reference_existing_instruction_files() -> None:
+    checked = 0
+    for corpus in sorted((ROOT / "evals" / "agent_system").glob("*.jsonl")):
+        text = corpus.read_text(encoding="utf-8")
+        for relative in sorted(set(re.findall(r'"agent-instructions/([^"]+)"', text))):
+            assert (ROOT / relative).is_file(), f"{corpus.name}: agent-instructions/{relative}"
+            checked += 1
+    assert checked
+
+
+def test_backticked_package_paths_are_relocated_with_the_contract() -> None:
+    relocated = s.relocate_markdown_links("Use `packages/fleetllm/pyproject.toml`.", ROOT)
+    assert relocated == f"Use `{(ROOT / 'packages/fleetllm/pyproject.toml').as_posix()}`."
 
 
 def test_global_skill_listing_stays_inside_its_budget() -> None:

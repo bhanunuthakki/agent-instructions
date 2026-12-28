@@ -3,7 +3,9 @@ from __future__ import annotations
 import json
 import math
 from dataclasses import asdict
+from importlib import import_module
 from pathlib import Path
+from unittest.mock import create_autospec
 
 import interaction_outcome_eval as outcome
 import pytest
@@ -84,7 +86,7 @@ def test_instruction_resolution_rejects_missing_or_escaping_context(
 
 def test_corpus_is_valid_unique_and_binds_instruction_context() -> None:
     cases = outcome.load_cases(outcome.DEFAULT_CASES)
-    assert len(cases) == 41
+    assert len(cases) == 43
     assert len({case.case_id for case in cases}) == len(cases)
     assert all(case.instruction_paths for case in cases)
     assert all(
@@ -97,7 +99,54 @@ def test_corpus_is_valid_unique_and_binds_instruction_context() -> None:
 def test_default_judge_uses_typed_advisory_route_and_candidate_is_explicit() -> None:
     from llm_policy import load_advisory_judge_route
     assert outcome.DEFAULT_JUDGE_MODEL == load_advisory_judge_route().model
-    assert outcome.DEFAULT_CANDIDATE_MODEL == "gpt-5.6-terra"
+    assert outcome.DEFAULT_CANDIDATE_MODEL == "gemini-4-hydrogen"
+
+
+@pytest.mark.parametrize(
+    ("model", "transport_name"),
+    [("claude-opus-5-6", "claude_cli"), ("gemini-4-hydrogen", "agy_cli")],
+)
+def test_dispatch_routes_fleet_models_to_their_subscription_transport(
+    monkeypatch, model, transport_name
+) -> None:
+    transport = outcome._fleet_transport(transport_name)
+    completion = import_module("fleetllm.core").Completion(
+        text="answer", model=model, transport="synthetic", input_tokens=7, output_tokens=3
+    )
+    # Autospec binds the call to the real signature, so transport drift fails here.
+    complete = create_autospec(transport.complete, return_value=completion)
+    monkeypatch.setattr(transport, "complete", complete)
+    monkeypatch.setattr(
+        outcome, "_codex_call", lambda *_a, **_k: pytest.fail("wrong transport")
+    )
+
+    result = outcome._dispatch_call("prompt", model=model, reasoning_effort="high")
+
+    complete.assert_called_once_with("prompt", model=model, effort="high")
+    # Token counts the CLI did not report become zero.
+    assert result == outcome.ModelResult("answer", outcome.Usage(7, 0, 3, 0))
+
+
+def test_dispatch_routes_gpt_models_to_codex(monkeypatch) -> None:
+    expected = outcome.ModelResult("answer", outcome.Usage(1, 0, 1, 0))
+    calls: list[tuple[str, str, str]] = []
+
+    def fake_codex(prompt: str, *, model: str, reasoning_effort: str) -> outcome.ModelResult:
+        calls.append((prompt, model, reasoning_effort))
+        return expected
+
+    monkeypatch.setattr(outcome, "_codex_call", fake_codex)
+    result = outcome._dispatch_call("prompt", model="gpt-6.2-sol", reasoning_effort="medium")
+    assert result is expected
+    assert calls == [("prompt", "gpt-6.2-sol", "medium")]
+
+
+@pytest.mark.parametrize("model", ["llama-5", "claude", ""])
+def test_dispatch_rejects_unknown_model_families(monkeypatch, model) -> None:
+    for name in ("_codex_call", "_fleet_transport"):
+        monkeypatch.setattr(outcome, name, lambda *_a, **_k: pytest.fail("must not dispatch"))
+    with pytest.raises(outcome.OutcomeEvalError, match="Unsupported model family"):
+        outcome._dispatch_call("prompt", model=model, reasoning_effort="medium")
 
 
 def test_owner_enablement_corpus_loads_complete_context_without_judge_criteria() -> None:
@@ -555,3 +604,24 @@ def test_candidate_context_hash_includes_global_and_fallback_but_only_named_loca
     assert outcome.build_candidate_prompt(case)[1] != fallback_hash
     own_case = replace(case, instruction_paths=("agent-instructions/AGENTS.md",))
     assert "INSTRUCTION REPO LOCAL ONLY" in outcome.build_candidate_prompt(own_case)[0]
+
+
+def test_build_candidate_prompt_works_when_root_is_outside_workspace_root(
+    tmp_path, monkeypatch
+) -> None:
+    from dataclasses import replace
+
+    case = outcome.load_cases(outcome.DEFAULT_CASES)[0]
+    worktree_root = tmp_path / "worktree" / "eval-branch"
+    (worktree_root / "procedures").mkdir(parents=True)
+    (worktree_root / "GLOBAL.md").write_text("WT GLOBAL")
+    (worktree_root / "procedures/INDEX.md").write_text("WT INDEX")
+    apps_root = tmp_path / "apps"
+    (apps_root / "sibling").mkdir(parents=True)
+    (apps_root / "sibling/AGENTS.md").write_text("SIBLING RULES")
+    monkeypatch.setattr(outcome, "ROOT", worktree_root)
+    monkeypatch.setattr(outcome, "WORKSPACE_ROOT", apps_root)
+    wt_case = replace(case, instruction_paths=("agent-instructions/GLOBAL.md", "sibling/AGENTS.md"))
+    prompt, _digest = outcome.build_candidate_prompt(wt_case)
+    assert "### agent-instructions/GLOBAL.md\nWT GLOBAL" in prompt
+    assert "### sibling/AGENTS.md\nSIBLING RULES" in prompt

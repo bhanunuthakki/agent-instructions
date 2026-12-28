@@ -6,14 +6,19 @@ import ast
 import json
 import os
 import stat
+import subprocess
 import sys
+import time
+import tomllib
 from pathlib import Path
 from typing import Any
 
 import pytest
 
+import fleetllm
 from fleetllm import (
     DROP_ENV,
+    AdvisoryJudgeRoute,
     Completion,
     LLMError,
     PolicyError,
@@ -22,12 +27,15 @@ from fleetllm import (
     child_env,
     claude_cli,
     extract_json,
+    is_subscription_fallback_disabled,
     load_judge_route,
     load_policy,
     sha256_text,
     strip_fence,
+    subscription_route,
     validated,
 )
+from fleetllm.core import classify_reason, run_cli
 from fleetllm.evals import (
     extreme_flip_count,
     icc_one_way,
@@ -109,11 +117,18 @@ def test_evals_never_imports_transports() -> None:
     for path in (SRC_ROOT / "evals").rglob("*.py"):
         tree = ast.parse(path.read_text(encoding="utf-8"))
         for node in ast.walk(tree):
+            names: list[str] = []
             if isinstance(node, ast.Import):
-                for alias in node.names:
-                    assert "claude_cli" not in alias.name and "agy_cli" not in alias.name
-            elif isinstance(node, ast.ImportFrom) and node.module:
-                assert "claude_cli" not in node.module and "agy_cli" not in node.module
+                names = [alias.name for alias in node.names]
+            elif isinstance(node, ast.ImportFrom):
+                names = [node.module or "", *(alias.name for alias in node.names)]
+            for name in names:
+                assert "claude_cli" not in name and "agy_cli" not in name
+
+
+def test_version_matches_pyproject() -> None:
+    pyproject = tomllib.loads((PKG_ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+    assert pyproject["project"]["version"] == fleetllm.__version__
 
 
 # ---------------------------------------------------------------------------
@@ -134,6 +149,77 @@ def test_child_env_strips_drop_env_and_preserves_os_vars() -> None:
     assert cleaned["APPDATA"] == "C:\\ProgramData\\demo\\Roaming"
 
 
+def test_child_env_strips_credential_suffixes_case_insensitively() -> None:
+    dropped = ["NEWVENDOR_API_KEY", "newvendor_api_key", "App_Secret", "X_SECRET_KEY"]
+    dropped += ["X_AUTH_TOKEN", "gh_token", "Anthropic_Model"]
+    kept = ["CLAUDE_CODE_OAUTH_TOKEN", "SSH_AUTH_SOCK", "SECRETARY", "HOME"]
+    assert child_env(dict.fromkeys([*dropped, *kept], "x")) == dict.fromkeys(kept, "x")
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("HTTP 429 Too Many Requests", Reason.QUOTA),
+        ("Please sign in to continue", Reason.AUTH),
+        ("processed 14290 rows", Reason.EXIT_ERROR),
+        ("error in design in module", Reason.EXIT_ERROR),
+    ],
+)
+def test_classify_reason_uses_word_boundaries(text: str, expected: Reason) -> None:
+    assert classify_reason(text, Reason.EXIT_ERROR) is expected
+
+
+def test_run_cli_without_stdin_text_does_not_inherit_parent_stdin() -> None:
+    inner = "import sys; print('child:' + sys.stdin.read())"
+    outer = (
+        "import sys\n"
+        "from fleetllm.core import run_cli\n"
+        f"argv = [sys.executable, '-c', {inner!r}]\n"
+        "proc, _ = run_cli(argv, model='m', transport='t', timeout_s=30)\n"
+        "print(proc.stdout.strip())\n"
+    )
+    done = subprocess.run(
+        [sys.executable, "-c", outer],
+        input="PARENT",
+        capture_output=True,
+        text=True,
+        env={**os.environ, "PYTHONPATH": str(SRC_ROOT.parent)},
+        check=True,
+    )
+    assert done.stdout.strip() == "child:"
+
+
+def _pid_alive(pid: int) -> bool:
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    return True
+
+
+def test_run_cli_timeout_kills_process_tree(tmp_path: Path) -> None:
+    # The grandchild inherits the output pipes, so an incomplete kill also blocks the caller.
+    pid_file = tmp_path / "grandchild.pid"
+    script = (
+        "import pathlib, subprocess, sys, time\n"
+        "child = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(60)'])\n"
+        f"pathlib.Path({str(pid_file)!r}).write_text(str(child.pid))\n"
+        "time.sleep(60)\n"
+    )
+    started = time.monotonic()
+    with pytest.raises(LLMError) as exc_info:
+        run_cli([sys.executable, "-c", script], model="m", transport="t", timeout_s=3)
+    assert exc_info.value.reason is Reason.TIMEOUT
+    assert exc_info.value.elapsed_ms >= 3000
+    assert time.monotonic() - started < 30
+    if os.name == "posix":
+        grandchild = int(pid_file.read_text())
+        deadline = time.monotonic() + 10
+        while _pid_alive(grandchild) and time.monotonic() < deadline:
+            time.sleep(0.05)
+        assert not _pid_alive(grandchild)
+
+
 # ---------------------------------------------------------------------------
 # Subscription claude_cli transport
 # ---------------------------------------------------------------------------
@@ -148,7 +234,7 @@ def test_claude_cli_complete_parses_envelope_and_strips_drop_env(
         "claude",
         f"""
 import json, os, sys
-prompt = sys.stdin.read()
+prompt = sys.stdin.buffer.read().decode("utf-8")
 Path = __import__("pathlib").Path
 Path({str(record_file)!r}).write_text(json.dumps({{
     "argv": sys.argv[1:],
@@ -169,7 +255,7 @@ print(json.dumps({{
         monkeypatch.setenv(var, f"leak-{var}")
     monkeypatch.setattr(claude_cli.shutil, "which", _which_fn(fake))
 
-    comp = claude_cli.complete("Say hi — 2−1", model="claude-sonnet-5-6")
+    comp = claude_cli.complete("Say hi — 2−1", model="claude-sonnet-5-6", effort="high")
     assert comp.text == "Hello from Claude"
     assert comp.model == "claude-sonnet-5-6"
     assert comp.transport == "subscription_cli"
@@ -185,6 +271,24 @@ print(json.dumps({{
     assert seen["cwd_files"] == []
     assert "--output-format" in seen["argv"] and "json" in seen["argv"]
     assert "--safe-mode" in seen["argv"]
+    assert seen["prompt"] == "Say hi — 2−1"
+    assert "Say hi — 2−1" not in seen["argv"]
+    assert seen["argv"][seen["argv"].index("--effort") + 1] == "high"
+
+
+def test_claude_cli_counts_cache_creation_and_reports_served_model(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    envelope = {
+        "result": "ok",
+        "model": "claude-served",
+        "usage": {"input_tokens": 10, "cache_creation_input_tokens": 90},
+    }
+    fake = _make_fake_cli(tmp_path, "claude", f"print({json.dumps(envelope)!r})")
+    monkeypatch.setattr(claude_cli.shutil, "which", _which_fn(fake))
+    comp = claude_cli.complete("hi", model="claude-requested")
+    assert comp.input_tokens == 100
+    assert comp.model == "claude-served"
 
 
 @pytest.mark.parametrize(
@@ -223,9 +327,12 @@ def test_claude_cli_error_reasons_and_redaction(
     assert "SECRET_STDERR" not in str(exc_info.value)
 
 
-def test_claude_cli_validation_and_signed_in(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    with pytest.raises(ValueError, match="model"):
-        claude_cli.complete("hi", model="   ")
+def test_claude_cli_validation_and_missing_cli(monkeypatch: pytest.MonkeyPatch) -> None:
+    for bad_model in ("   ", "--dangerously-skip-permissions"):
+        with pytest.raises(ValueError, match="model"):
+            claude_cli.complete("hi", model=bad_model)
+    with pytest.raises(ValueError, match="effort"):
+        claude_cli.complete("hi", model="claude-sonnet-5-6", effort="none")
     with pytest.raises(ValueError, match="WebSearch"):
         claude_cli.complete("hi", model="claude-sonnet-5-6", allowed_tools=["Read"])
 
@@ -235,9 +342,26 @@ def test_claude_cli_validation_and_signed_in(tmp_path: Path, monkeypatch: pytest
         claude_cli.complete("hi", model="claude-sonnet-5-6")
     assert exc_info.value.reason is Reason.NO_CLI
 
-    fake = _make_fake_cli(tmp_path, "claude", "print('{\"loggedIn\": true}')")
+
+@pytest.mark.parametrize(
+    ("status", "expected"),
+    [
+        ({"loggedIn": True, "authMethod": "claude.ai"}, True),
+        ({"loggedIn": True, "authMethod": "other", "subscriptionType": "max"}, True),
+        ({"loggedIn": True}, False),
+        ({"loggedIn": True, "authMethod": "api_key", "subscriptionType": None}, False),
+        ({"loggedIn": True, "authMethod": "api_key", "subscriptionType": " "}, False),
+        ({"loggedIn": False, "authMethod": "claude.ai", "subscriptionType": "max"}, False),
+        (["loggedIn"], False),
+    ],
+)
+def test_claude_cli_signed_in_requires_subscription_login(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, status: object, expected: bool
+) -> None:
+    script = f"import os\nassert os.listdir() == []\nprint({json.dumps(status)!r})\n"
+    fake = _make_fake_cli(tmp_path, "claude", script)
     monkeypatch.setattr(claude_cli.shutil, "which", _which_fn(fake))
-    assert claude_cli.signed_in() is True
+    assert claude_cli.signed_in() is expected
 
 
 # ---------------------------------------------------------------------------
@@ -257,6 +381,7 @@ import json, os, sys
 Path = __import__("pathlib").Path
 Path({str(record_file)!r}).write_text(json.dumps({{
     "argv": sys.argv[1:],
+    "prompt": sys.stdin.buffer.read().decode("utf-8"),
     "leaked": [k for k in {list(DROP_ENV)!r} if k in os.environ],
 }}), encoding="utf-8")
 print(json.dumps({{
@@ -272,19 +397,37 @@ print(json.dumps({{
         monkeypatch.setenv(var, f"leak-{var}")
     monkeypatch.setattr(agy_cli.shutil, "which", _which_fn(fake))
 
-    comp = agy_cli.complete("Analyze", model="gemini-4-neon-high", add_dirs=[tmp_path, tmp_path])
+    monkeypatch.chdir(tmp_path)
+
+    comp = agy_cli.complete(
+        "Analyze — 2−1", model="gemini-4-neon-high", add_dirs=[".", tmp_path], effort="none"
+    )
     assert comp.text == "Gemini answer"
     assert comp.transport == "subscription_agy"
     assert comp.input_tokens == 500
     assert comp.cached_input_tokens == 100
     assert comp.output_tokens == 80
     assert comp.reasoning_output_tokens == 200
-    assert comp.cost_usd == 0.0
+    assert comp.cost_usd is None
 
     seen: dict[str, Any] = json.loads(record_file.read_text(encoding="utf-8"))
+    argv: list[str] = seen["argv"]
     assert seen["leaked"] == []
-    assert seen["argv"].count("--add-dir") == 1
-    assert seen["argv"][-2:] == ["-p", "Analyze"]
+    assert seen["prompt"] == "Analyze — 2−1"
+    assert "-p" not in argv and "Analyze — 2−1" not in argv
+    assert "--no-server" in argv and "--sandbox" in argv
+    assert argv[argv.index("--effort") + 1] == "none"
+    assert argv.count("--add-dir") == 1
+    assert argv[argv.index("--add-dir") + 1] == str(tmp_path.resolve())
+
+
+def test_agy_cli_rejects_option_like_and_unknown_arguments() -> None:
+    with pytest.raises(ValueError, match="model"):
+        agy_cli.complete("hi", model="--yolo")
+    with pytest.raises(ValueError, match="effort"):
+        agy_cli.complete("hi", model="gemini-4-neon-high", effort="extreme")
+    with pytest.raises(ValueError, match="add_dirs"):
+        agy_cli.complete("hi", model="gemini-4-neon-high", add_dirs=["--yolo"])
 
 
 def test_agy_cli_errors(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -306,6 +449,28 @@ def test_agy_cli_errors(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None
 # ---------------------------------------------------------------------------
 # Structured JSON repair
 # ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("[1, 2]", "[1, 2]"),
+        ("Result: [1, 2] as asked.", "[1, 2]"),
+        ('See [1]: {"x": 2}', '{"x": 2}'),
+        ('Per [1], {"x": 2}', '{"x": 2}'),
+        ('See [notes]: {"x": 2}', '{"x": 2}'),
+        ('Using {braces}: {"x": 2} and {more}', '{"x": 2}'),
+        ('Rows: [{"x": 1}, {"x": 2}] end', '[{"x": 1}, {"x": 2}]'),
+    ],
+)
+def test_extract_json_skips_bracketed_prose(text: str, expected: str) -> None:
+    assert extract_json(text) == expected
+
+
+@pytest.mark.parametrize("text", ['{"a": {"b": 1}, "c": ', '[{"a": 1}, {"b": '])
+def test_extract_json_never_salvages_fragments_of_a_truncated_reply(text: str) -> None:
+    with pytest.raises(ValueError, match="invalid JSON"):
+        extract_json(text)
 
 
 def test_structured_extract_and_one_turn_repair() -> None:
@@ -331,6 +496,17 @@ def test_structured_extract_and_one_turn_repair() -> None:
     assert value == 7
     assert len(completions) == 2
     assert "count must be int" in prompts[1]
+    assert '{"count": "bad"}' in prompts[1]
+
+    long_replies = iter(["x" * 5000, '{"count": 7}'])
+    prompts.clear()
+
+    def long_call(prompt: str) -> Completion:
+        prompts.append(prompt)
+        return Completion(text=next(long_replies), model="m", transport="t")
+
+    validated(long_call, "give", parse_count)
+    assert "x" * 2000 in prompts[1] and "x" * 2001 not in prompts[1]
 
 
 # ---------------------------------------------------------------------------
@@ -352,6 +528,88 @@ def test_policy_loads_real_config_and_fails_loudly_when_missing(tmp_path: Path) 
     bad.write_text('{"$schema": "wrong"}', encoding="utf-8")
     with pytest.raises(PolicyError):
         load_judge_route(bad)
+    bad.write_bytes(b"\xff\xfe{}")
+    with pytest.raises(PolicyError):
+        load_policy(bad)
+
+
+def _config_variant(tmp_path: Path, name: str, *, drop: str = "", **overrides: object) -> Path:
+    raw: dict[str, Any] = json.loads((REPO_ROOT / "config" / name).read_text(encoding="utf-8"))
+    raw.update(overrides)
+    raw.pop(drop, None)
+    target = tmp_path / name
+    target.write_text(json.dumps(raw), encoding="utf-8")
+    return target
+
+
+def test_policy_disabled_backends_fail_closed(tmp_path: Path) -> None:
+    name = "llm_routing_policy.json"
+    with pytest.raises(PolicyError, match="disabled_backends"):
+        load_policy(_config_variant(tmp_path, name, drop="disabled_backends"))
+    with pytest.raises(PolicyError, match="disabled backends"):
+        load_policy(_config_variant(tmp_path, name, disabled_backends=["claude"]))
+
+
+def test_subscription_route_applies_overrides_and_fails_closed(tmp_path: Path) -> None:
+    backends = ["claude", "gemini"]
+    policy = load_policy(
+        _config_variant(
+            tmp_path,
+            "llm_routing_policy.json",
+            allowed_subscription_backends=[*backends, "codex"],
+            default_application_route=backends,
+        )
+    )
+    primary, disabled = policy.primary_backend_env, policy.fallback_disabled_env
+    assert subscription_route(policy, environ={}) == ("claude", "gemini")
+    assert subscription_route(policy, environ={primary: " Gemini "}) == ("gemini", "claude")
+    assert subscription_route(policy, environ={primary: "gemini", disabled: "on"}) == ("gemini",)
+    for bad_primary in ("codex", "unknown", ""):
+        with pytest.raises(PolicyError, match=primary):
+            subscription_route(policy, environ={primary: bad_primary})
+
+    for value in ("", "0", "false", "No", "off"):
+        assert is_subscription_fallback_disabled({disabled: value}, policy=policy) is False
+    for value in ("1", "TRUE", "yes", " on "):
+        assert is_subscription_fallback_disabled({disabled: value}, policy=policy) is True
+    with pytest.raises(PolicyError, match=disabled):
+        is_subscription_fallback_disabled({disabled: "maybe"}, policy=policy)
+    with pytest.raises(PolicyError, match=disabled):
+        subscription_route(policy, environ={disabled: "2"})
+
+
+def test_judge_route_qualification_and_disabled_backend(tmp_path: Path) -> None:
+    default = AdvisoryJudgeRoute("claude", "claude-opus-5-6", "high")
+    assert default.status == "advisory_only" and default.qualification_receipt is None
+
+    name = "judge_route.json"
+    for receipt in ({"run": "r1"}, "receipt-r1"):
+        path = _config_variant(tmp_path, name, status="qualified", qualification_receipt=receipt)
+        judge = load_judge_route(path)
+        assert judge.status == "qualified" and judge.qualification_receipt == receipt
+    invalid: list[tuple[str, object]] = [
+        ("qualified", None),
+        ("qualified", {}),
+        ("qualified", "  "),
+        ("qualified", True),
+        ("advisory_only", "receipt-r1"),
+        ("draft", None),
+    ]
+    for status, receipt in invalid:
+        with pytest.raises(PolicyError):
+            load_judge_route(
+                _config_variant(tmp_path, name, status=status, qualification_receipt=receipt)
+            )
+
+    policy = load_policy(
+        _config_variant(
+            tmp_path,
+            "llm_routing_policy.json",
+            allowed_subscription_backends=["claude", "codex"],
+        )
+    )
+    with pytest.raises(PolicyError, match="codex"):
+        load_judge_route(_config_variant(tmp_path, name, backend="codex"), policy=policy)
 
 
 # ---------------------------------------------------------------------------
@@ -406,10 +664,47 @@ def test_rubric_parse_and_gate_capped_scoring(tmp_path: Path) -> None:
     assert degraded.score is None
     assert degraded.passed is False
 
+    trailing = score_reply(f"{passing_reply}\nNote: {{see notes}}", spec, check_ids=["c1"])
+    assert trailing.score == 0.8
+
+
+def test_rubric_rejects_includes_outside_its_folder(tmp_path: Path) -> None:
+    outside = tmp_path / "outside.md"
+    outside.write_text("## Facet: leaked [weight: 1.0]\n", encoding="utf-8")
+    folder = tmp_path / "rubrics"
+    folder.mkdir()
+    rubric_path = folder / "r.md"
+    for include in ("../outside.md", str(outside)):
+        rubric_path.write_text(f"Include: {include}\n", encoding="utf-8")
+        with pytest.raises(ValueError, match="escapes"):
+            parse_rubric(rubric_path)
+
+
+def test_rubric_accepts_hyphens_and_rejects_unusable_definitions(tmp_path: Path) -> None:
+    rubric_path = tmp_path / "r.md"
+    rubric_path.write_text(
+        "## Facet: deep-work [weight: 1.0]\n## Gate: no-leaks [cap: 0.0]\n", encoding="utf-8"
+    )
+    spec = parse_rubric(rubric_path)
+    assert spec.weights == {"deep-work": 1.0} and spec.caps == {"no-leaks": 0.0}
+
+    for body, message in (
+        ("Just prose.\n", "no facets"),
+        ("## Facet: a [weight: 0.5]\n## Facet: a [weight: 0.5]\n", "duplicate"),
+        ("## Facet: a [weight: 1.0]\n## Gate: a [cap: 0.5]\n", "duplicate"),
+        ("## Facet: a [weight: 1.0]\n## Gate: b\n", "malformed"),
+        ("## Facet: a [weight: 0]\n", "positive"),
+    ):
+        rubric_path.write_text(body, encoding="utf-8")
+        with pytest.raises(ValueError, match=message):
+            parse_rubric(rubric_path)
+
 
 def test_pairwise_dual_order_and_wilson_lower_bound() -> None:
     assert parse_winner('```json\n{"winner": "B"}\n```') == "B"
     assert parse_winner("garbage") is None
+    assert parse_winner('{"winner": ["A"]}') is None
+    assert parse_winner('{"winner": "A"} because {B} was weaker') == "A"
 
     # Consistent candidate winner: in AB candidate is B; in BA candidate is A.
     calls = iter(['{"winner": "B"}', '{"winner": "A"}'])
@@ -432,15 +727,29 @@ def test_pairwise_dual_order_and_wilson_lower_bound() -> None:
     err = run_dual_order(failing_judge, "inc", "cand")
     assert err.ab is None and err.ba is None and err.judge_errors == 2
 
+    # Misconfiguration is not a judge error: it must fail loudly.
+    def misconfigured_judge(_a: str, _b: str) -> str:
+        raise ValueError("model must be explicitly specified")
+
+    with pytest.raises(ValueError, match="model"):
+        run_dual_order(misconfigured_judge, "inc", "cand")
+
     assert wilson_lower_bound(0, 0) == 0.0
     assert wilson_lower_bound(9, 9) == pytest.approx(0.700855, rel=1e-4)
 
 
 def test_stability_stats() -> None:
-    assert pairwise_agreement([["pass", "pass", "pass"], ["go", "go", "pass"]]) == pytest.approx(4 / 6)
+    labels = [["pass", "pass", "pass"], ["go", "go", "pass"]]
+    assert pairwise_agreement(labels) == pytest.approx(4 / 6)
     assert extreme_flip_count([["pass", "go"], ["pass", "watch"]], low={"pass"}, high={"go"}) == 1
     assert ordinal_krippendorff_alpha([[0, 0, 0], [0, 0, 0]]) == 0.0
     assert ordinal_krippendorff_alpha([[0, 0, 0], [3, 3, 3]]) == pytest.approx(1.0)
+    # Hand-computed: Do = 18/8, De = 600/56, alpha = 1 - 126/600.
+    assert ordinal_krippendorff_alpha([[0, 0], [0, 1], [1, 1], [2, 2]]) == pytest.approx(0.79)
+    assert ordinal_krippendorff_alpha([[0], [1]]) is None
     assert within_group_sd([[50.0, 50.0], [60.0, 60.0]]) == 0.0
     assert icc_one_way([[10.0, 10.2, 9.8], [80.0, 80.1, 79.9]]) == pytest.approx(0.9999, abs=1e-3)
-    assert reason_overlap([[["strong margin growth"], ["strong margin growth"]]]) == 1.0
+    same = ["strong margin growth"]
+    assert reason_overlap([[same, same]]) == 1.0
+    assert reason_overlap([[same, same, []]]) == pytest.approx(1 / 3)
+    assert reason_overlap([[[], []]]) is None

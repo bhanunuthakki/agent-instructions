@@ -2,16 +2,17 @@
 
 from __future__ import annotations
 
-import json
 import math
 from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Any, Literal, cast
+from typing import Literal
 
 from fleetllm.core import LLMError
-from fleetllm.structured import strip_fence
+from fleetllm.structured import extract_object
 
 Winner = Literal["incumbent", "candidate", "tie"]
+_Verdict = Literal["A", "B", "tie"]
+_VERDICTS: dict[str, _Verdict] = {"A": "A", "B": "B", "tie": "tie"}
 
 
 @dataclass(frozen=True)
@@ -24,26 +25,14 @@ class PairwiseOutcome:
 
 def parse_winner(reply: str) -> Literal["A", "B", "tie"] | None:
     """Extract ``"A"``, ``"B"``, or ``"tie"`` from a pairwise judge JSON reply."""
-    text = strip_fence(reply)
-    start, end = text.find("{"), text.rfind("}")
-    if not (0 <= start < end):
-        return None
-    try:
-        loaded: object = json.loads(text[start : end + 1])
-    except ValueError:
-        return None
-    if not isinstance(loaded, dict):
-        return None
-    winner = cast(dict[str, Any], loaded).get("winner")
-    return winner if winner in {"A", "B", "tie"} else None
+    winner = extract_object(reply).get("winner")
+    return _VERDICTS.get(winner) if isinstance(winner, str) else None
 
 
-def _invoke_judge(
-    judge: Callable[[str, str], str], first: str, second: str
-) -> Literal["A", "B", "tie"] | None:
+def _invoke_judge(judge: Callable[[str, str], str], first: str, second: str) -> _Verdict | None:
     try:
         return parse_winner(judge(first, second))
-    except (LLMError, ValueError):
+    except LLMError:
         return None
 
 
@@ -59,16 +48,8 @@ def run_dual_order(
     raw_ab = _invoke_judge(judge, incumbent_body, candidate_body)
     raw_ba = _invoke_judge(judge, candidate_body, incumbent_body)
     errors = int(raw_ab is None) + int(raw_ba is None)
-    ab_map: dict[Literal["A", "B", "tie"], Winner] = {
-        "A": "incumbent",
-        "B": "candidate",
-        "tie": "tie",
-    }
-    ba_map: dict[Literal["A", "B", "tie"], Winner] = {
-        "A": "candidate",
-        "B": "incumbent",
-        "tie": "tie",
-    }
+    ab_map: dict[_Verdict, Winner] = {"A": "incumbent", "B": "candidate", "tie": "tie"}
+    ba_map: dict[_Verdict, Winner] = {"A": "candidate", "B": "incumbent", "tie": "tie"}
     ab = ab_map[raw_ab] if raw_ab is not None else None
     ba = ba_map[raw_ba] if raw_ba is not None else None
     return PairwiseOutcome(

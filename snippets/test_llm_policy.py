@@ -1,11 +1,51 @@
 from __future__ import annotations
 
 import json
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
 
 import llm_policy
+
+
+def _write_policy(tmp_path: Path, **overrides: object) -> Path:
+    """Copy the tracked policy with overrides; a None override removes the field."""
+    raw = json.loads(llm_policy.POLICY_PATH.read_text(encoding="utf-8")) | overrides
+    path = tmp_path / "policy.json"
+    path.write_text(
+        json.dumps({key: value for key, value in raw.items() if value is not None}),
+        encoding="utf-8",
+    )
+    return path
+
+
+@pytest.mark.parametrize(
+    "roles", [None, {}, {"workhorse": "gemini-4-hydrogen"}, {"driver": ""}, {"driver": 4}]
+)
+def test_missing_driver_role_fails_loudly(tmp_path: Path, roles: object) -> None:
+    with pytest.raises(llm_policy.RoutingPolicyError, match="role_defaults.driver"):
+        llm_policy.load_policy(_write_policy(tmp_path, role_defaults=roles))
+
+
+@pytest.mark.parametrize("disabled", [None, "codex", [""]])
+def test_missing_or_invalid_disabled_backends_fails_loudly(
+    tmp_path: Path, disabled: object
+) -> None:
+    with pytest.raises(llm_policy.RoutingPolicyError, match="disabled_backends"):
+        llm_policy.load_policy(_write_policy(tmp_path, disabled_backends=disabled))
+
+
+def test_disabled_backend_in_default_route_is_rejected(tmp_path: Path) -> None:
+    with pytest.raises(llm_policy.RoutingPolicyError, match="disabled backend"):
+        llm_policy.load_policy(_write_policy(tmp_path, disabled_backends=["claude"]))
+
+
+def test_advisory_judge_rejects_disabled_backend(monkeypatch: pytest.MonkeyPatch) -> None:
+    policy = replace(llm_policy.load_policy(), disabled_backends=frozenset({"claude"}))
+    monkeypatch.setattr(llm_policy, "load_policy", lambda: policy)
+    with pytest.raises(llm_policy.RoutingPolicyError, match="disabled by fleet policy"):
+        llm_policy.load_advisory_judge_route()
 
 
 def test_advisory_judge_binding_does_not_claim_blocking_qualification(tmp_path):

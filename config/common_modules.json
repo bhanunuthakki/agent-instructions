@@ -7,14 +7,13 @@
       "capability": "llm_routing_and_transports",
       "owner_repo": "angel-memos",
       "canonical_paths": [
-        "src/angel_memos/llm.py",
-        "src/angel_memos/claude_cli.py"
+        "src/angel_memos/llm.py"
       ],
       "governed_by": [
         "agent-instructions/config/llm_routing_policy.json",
-        "agent-instructions/snippets/llm_policy.py"
+        "agent-instructions/packages/fleetllm/src/fleetllm/policy.py"
       ],
-      "summary": "Gemini Developer API primary transport (google-genai), Claude CLI fallback, structured-output repair, capability validation, and hashed call ledger."
+      "summary": "Gemini Developer API primary transport (google-genai), fallback routing, structured-output repair, capability validation, and hashed call ledger. fleetllm (fleet_policy_and_cli_wrappers) owns the subscription CLI transports."
     },
     {
       "capability": "pdf_text_and_rendering",
@@ -66,7 +65,7 @@
         "agent-instructions/config/llm_routing_policy.json",
         "agent-instructions/config/judge_route.json"
       ],
-      "summary": "Stdlib-only fleetllm package (<=8 modules, <=1,000 LOC, immutable GitHub Release wheels): subscription CLI transports (claude, agy), DROP_ENV isolation, JSON extraction/repair, loud policy loader, and pure eval math (rubric, dual-order pairwise, stability stats)."
+      "summary": "Stdlib-only fleetllm package (immutable GitHub Release wheels): subscription CLI transports (claude, agy), DROP_ENV isolation, JSON extraction/repair, loud policy loader, and pure eval math (rubric, dual-order pairwise, stability stats)."
     }
   ]
 }

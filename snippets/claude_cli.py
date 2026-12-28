@@ -65,19 +65,44 @@ DEFAULT_MODEL = "claude-sonnet-5-6"
 DEFAULT_TIMEOUT_SECONDS = 600
 
 # Provider API keys and rerouting overrides that must never reach a subscription CLI child.
+# Kept identical to fleetllm.core.DROP_ENV; test_claude_cli.py enforces parity.
 DROP_ENV: tuple[str, ...] = (
     "ANTHROPIC_API_KEY",
     "ANTHROPIC_AUTH_TOKEN",
     "ANTHROPIC_BASE_URL",
+    "ANTHROPIC_BEDROCK_BASE_URL",
+    "ANTHROPIC_CUSTOM_HEADERS",
+    "ANTHROPIC_FOUNDRY_API_KEY",
+    "ANTHROPIC_FOUNDRY_BASE_URL",
+    "ANTHROPIC_MODEL",
+    "ANTHROPIC_VERTEX_PROJECT_ID",
+    "AWS_BEARER_TOKEN_BEDROCK",
     "CLAUDE_API_KEY",
     "CLAUDE_CODE_USE_BEDROCK",
+    "CLAUDE_CODE_USE_FOUNDRY",
     "CLAUDE_CODE_USE_VERTEX",
-    "GEMINI_API_KEY",
-    "GOOGLE_API_KEY",
-    "OPENROUTER_API_KEY",
-    "OPENAI_API_KEY",
+    "CODEX_API_KEY",
     "FMP_API_KEY",
+    "GEMINI_API_KEY",
+    "GEMINI_BASE_URL",
+    "GH_TOKEN",
+    "GITHUB_TOKEN",
+    "GOOGLE_API_KEY",
+    "GOOGLE_APPLICATION_CREDENTIALS",
+    "GOOGLE_CLOUD_PROJECT",
+    "GOOGLE_GEMINI_BASE_URL",
+    "GOOGLE_GENAI_USE_VERTEXAI",
+    "LINEAR_API_KEY",
+    "OPENAI_API_KEY",
+    "OPENAI_BASE_URL",
+    "OPENROUTER_API_KEY",
+    "PLAID_SECRET",
+    "SNAPTRADE_CONSUMER_KEY",
+    "TMDB_API_KEY",
 )
+# Credential-shaped names are stripped even when no one has listed them yet.
+_DROP_ENV_SUFFIXES: tuple[str, ...] = ("_API_KEY", "_SECRET", "_SECRET_KEY", "_AUTH_TOKEN")
+_VALID_EFFORTS: frozenset[str] = frozenset({"low", "medium", "high", "xhigh", "max"})
 
 _setup_verified: bool = False
 _claude_cli_path: str | None = None
@@ -85,7 +110,11 @@ _claude_cli_path: str | None = None
 
 def _clean_env() -> dict[str, str]:
     """Child environment for subscription CLI calls: strip all metered/reroute vars."""
-    return {k: v for k, v in os.environ.items() if k not in DROP_ENV}
+    return {
+        k: v
+        for k, v in os.environ.items()
+        if k not in DROP_ENV and not k.upper().endswith(_DROP_ENV_SUFFIXES)
+    }
 
 
 class ClaudeExecutionError(RuntimeError):
@@ -119,14 +148,19 @@ def _verify_setup_once() -> None:
     _setup_verified = True
 
 
-def _call_arguments(model: str, allowed_tools: list[str] | None = None) -> list[str]:
+def _call_arguments(
+    model: str, allowed_tools: list[str] | None = None, effort: str | None = None,
+) -> list[str]:
     tools = allowed_tools or []
     if any(tool not in {"WebSearch", "WebFetch"} for tool in tools):
         raise ValueError("Only explicit WebSearch and WebFetch tools are supported.")
+    if effort is not None and effort not in _VALID_EFFORTS:
+        raise ValueError(f"effort must be one of {sorted(_VALID_EFFORTS)}, got {effort!r}")
     _verify_setup_once()
     assert _claude_cli_path is not None
     return [
         _claude_cli_path, "-p", "--model", model,
+        *(["--effort", effort] if effort is not None else []),
         "--safe-mode", "--restricted", "--disable-slash-commands",
         "--no-session-persistence", "--no-chrome",
         "--permission-mode", "dontAsk",
@@ -158,16 +192,18 @@ def call_claude(
     model: str = DEFAULT_MODEL,
     timeout_seconds: int = DEFAULT_TIMEOUT_SECONDS,
     allowed_tools: list[str] | None = None,
+    effort: str | None = None,
 ) -> str:
     """Answer through subscription auth with no project context or tools by default.
 
-    Opt into WebSearch/WebFetch only through allowed_tools. Calls use an empty
+    Opt into WebSearch/WebFetch only through allowed_tools. An omitted effort
+    keeps the CLI's own default. Calls use an empty
     temporary working directory and disable discovered customizations, MCP and
     session persistence. Managed administrator policy still applies; CLI controls
     are not an operating-system sandbox. Prompts stay on stdin and raw failures
     are not included in public exceptions.
     """
-    argv = _call_arguments(model, allowed_tools)
+    argv = _call_arguments(model, allowed_tools, effort)
     if timeout_seconds <= 0:
         raise ValueError("timeout_seconds must be positive")
     with tempfile.TemporaryDirectory(prefix="claude-answer-") as working:
@@ -194,13 +230,14 @@ def call_claude_stream(
     prompt: str,
     model: str = DEFAULT_MODEL,
     timeout_seconds: int = DEFAULT_TIMEOUT_SECONDS,
+    effort: str | None = None,
 ) -> Iterator[str]:
     """Stream answer text with a deadline covering input, reads, and process exit.
 
     Closing the iterator stops and reaps the owned subprocess. No tool-enabled
     streaming route is offered. Stderr is discarded rather than retained.
     """
-    argv = _call_arguments(model) + [
+    argv = _call_arguments(model, effort=effort) + [
         "--output-format", "stream-json", "--include-partial-messages", "--verbose",
     ]
     with tempfile.TemporaryDirectory(prefix="claude-stream-") as working:
