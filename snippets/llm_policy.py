@@ -35,6 +35,7 @@ class WorkloadClass(StrEnum):
 
 
 class SubscriptionBackend(StrEnum):
+    AGY = "agy"
     CODEX = "codex"
     CLAUDE = "claude"
 

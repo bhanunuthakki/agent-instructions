@@ -511,7 +511,8 @@ def test_structured_extract_and_one_turn_repair() -> None:
 def test_policy_loads_real_config_and_fails_loudly_when_missing(tmp_path: Path) -> None:
     policy = load_policy(REPO_ROOT / "config" / "llm_routing_policy.json")
     assert policy.preferred_provider_order == ("gemini", "claude")
-    assert "claude" in policy.allowed_subscription_backends
+    assert policy.default_application_route == ("agy", "claude")
+    assert {"agy", "claude"} <= policy.allowed_subscription_backends
     judge = load_judge_route(REPO_ROOT / "config" / "judge_route.json", policy=policy)
     assert judge.backend == "claude"
     assert judge.model == "claude-opus-5-6"
@@ -638,7 +639,7 @@ def test_judge_route_qualification_and_disabled_backend(tmp_path: Path) -> None:
         _config_variant(
             tmp_path,
             "llm_routing_policy.json",
-            allowed_subscription_backends=["claude", "codex"],
+            allowed_subscription_backends=["agy", "claude", "codex"],
         )
     )
     with pytest.raises(PolicyError, match="codex"):

@@ -2,9 +2,11 @@
   "$schema": "internal://llm-routing-policy/v1",
   "schema_version": 1,
   "default_application_route": [
+    "agy",
     "claude"
   ],
   "allowed_subscription_backends": [
+    "agy",
     "claude"
   ],
   "disabled_backends": [
