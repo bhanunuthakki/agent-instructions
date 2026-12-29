@@ -88,7 +88,14 @@ def test_application_route_disables_codex_and_prefers_gemini_then_claude() -> No
     assert llm_policy.preferred_provider_order(policy) == ("gemini", "claude")
     assert "codex" in policy.disabled_backends
     assert llm_policy.subscription_route(environ={}) == (
+        llm_policy.SubscriptionBackend.AGY,
         llm_policy.SubscriptionBackend.CLAUDE,
+    )
+    assert llm_policy.subscription_route(
+        environ={"LLM_PRIMARY_SUBSCRIPTION_BACKEND": "claude"}
+    ) == (
+        llm_policy.SubscriptionBackend.CLAUDE,
+        llm_policy.SubscriptionBackend.AGY,
     )
 
 
@@ -109,7 +116,7 @@ def test_canonical_fallback_switch_truncates_route() -> None:
     )
     assert llm_policy.subscription_route(
         environ={"LLM_SUBSCRIPTION_FALLBACK_DISABLED": "true"}
-    ) == (llm_policy.SubscriptionBackend.CLAUDE,)
+    ) == (llm_policy.SubscriptionBackend.AGY,)
 
 
 def test_judge_route_must_be_explicit() -> None:
