@@ -62,11 +62,6 @@ COMMANDS_DIR = CLAUDE_ROOT / "commands"
 AGENTS_DIR = CLAUDE_ROOT / "agents"
 CODEX_ROOT = configured_path("AGENTS_HOME", USER_HOME / ".agents")
 CODEX_SKILLS_DIR = CODEX_ROOT / "skills"
-# Legacy Codex discovery predates AGENTS_HOME. Retire only named artifacts there;
-# it is not a general managed-skill root.
-LEGACY_CODEX_SKILLS_DIR = configured_path(
-    "LEGACY_CODEX_SKILLS_HOME", USER_HOME / ".codex" / "skills"
-)
 CODEX_CONFIG_ROOT = configured_path("CODEX_CONFIG_HOME", USER_HOME / ".codex")
 CODEX_GLOBAL_AGENTS = CODEX_CONFIG_ROOT / "AGENTS.md"
 CLAUDE_GLOBAL_RULES = CLAUDE_ROOT / "CLAUDE.md"
@@ -90,147 +85,10 @@ OUR_SKILLS = [
 PROJECT_SKILLS: dict[str, tuple[str, ...]] = {
     "context-engineering": ("agent-instructions",),
 }
-RETIRED_PROJECT_SKILLS: dict[str, tuple[str, ...]] = {
-    "chisle": ("earnings-summary",),
-}
-# Exact, managed generated artifacts that are no longer globally discoverable. This is
-# deliberately a name allowlist: synchronization may prune only these SKILL.md files,
-# never an arbitrary user skill or a directory tree.
-RETIRED_GENERATED_SKILLS = frozenset(
-    {
-        "design-conformance-audit",
-        "gemini-instruction-artifact-sync",
-        "harden",
-        "scaffold-auth",
-        "scaffold-deploy",
-        "scaffold-design-system",
-        "scaffold-secrets",
-        "scaffold-tenant-schema",
-        # Pruned 2026-12-05 by the global-layer ablation rule
-        # (evals/agent_system/global_layer_ablation.md).
-        "chisle",
-        "code-archaeology",
-        "code-change",
-        "data-foundation",
-        "definitions",
-        "explain-change",
-        "external-integration",
-        "external-practice",
-        "finance-case-study",
-        "frontend-quality",
-        "grill-me",
-        "iteration-shortcut",
-        "linear-pipeline-hygiene",
-        "linear-pr-sync",
-        "log-redaction",
-        "macro-research",
-        "mockup-review",
-        "product-feature",
-        "storage-lifecycle",
-        "tool-selector",
-        "verification-engineering",
-        # Retired or scoped locally in the 2026-12-13 streamlining pass.
-        "context-engineering",
-        "judging",
-        "model-frontier",
-        # Retired 2026-12-29: non-coding tutoring moved to consumer Gemini UI.
-        "socratic-tutor",
-        # Stray project skills formerly left under ~/.codex/skills/.
-        "earnings-summary-investing",
-        "huntdesk-career-journal",
-        "huntdesk-list-governance",
-        "next-dollar-allocation",
-        "ownership-disclosure-scan",
-    }
-)
-# Exact packaged reference files that were generated beside a retired SKILL.md
-# or retired when a multi-file skill collapsed to a single file.
-RETIRED_SKILL_SIBLINGS: dict[str, tuple[str, ...]] = {
-    "agent-operations": (
-        "agent-operations.ARENA.md",
-        "agent-operations.SCHEDULING.md",
-    ),
-    "cleanup": (
-        "cleanup.STORAGE.md",
-        "cleanup.STORAGE-REFERENCE.md",
-    ),
-    "code-change": (
-        "code-change.FRONTEND.md",
-        "code-change.OPERATIONS.md",
-        "code-change.REVIEW.md",
-        "code-change.TYPESCRIPT.md",
-    ),
-    "context-engineering": ("context-engineering.REFERENCE.md",),
-    "finance-case-study": (
-        "finance-case-study.exploration.md",
-        "finance-case-study.pruning.md",
-        "finance-case-study.review-and-fluency.md",
-        "finance-case-study.workbook-standards.md",
-        "finance-case-study.writing-and-delivery.md",
-    ),
-    "frontend-quality": (
-        "frontend-quality.CREATIVE.md",
-        "frontend-quality.PRIMITIVES.md",
-        "frontend-quality.PROFILES.md",
-    ),
-    "judging": (
-        "judging.EVALS.md",
-        "judging.REFERENCE.md",
-    ),
-    "llm-ops": (
-        "llm-ops.CONTRACTS.md",
-        "llm-ops.EVALS.md",
-        "llm-ops.FLEET.md",
-        "llm-ops.TRANSPORTS.md",
-    ),
-    "machine-operations": ("machine-operations.REDACTION.md",),
-    "macro-research": ("macro-research.REFERENCE.md",),
-    "model-frontier": (
-        "model-frontier.REFERENCE.md",
-        "model-frontier.REFRESH.md",
-    ),
-    "storage-lifecycle": ("storage-lifecycle.REFERENCE.md",),
-}
-# Commands that are no longer generated. `refresh-frontier` is a packaged reference of
-# model-frontier; synchronization is this repository's own workflow (AGENTS.md).
-RETIRED_COMMANDS = frozenset({"refresh-frontier", "sync-agent-stubs"})
-RETIRED_PROCEDURE_NAMES = frozenset({"design-conformance-audit.md"})
-RETIRED_GENERATED_AGENTS = frozenset(
-    {
-        "RETIRED",
-        "api-mcp-ingestor",
-        "api-surface-designer",
-        "architecture-reviewer",
-        "backend-multitenancy",
-        "content-marketing",
-        "customer-support",
-        "data-engineer",
-        "data-foundation",
-        "docs-devex",
-        "docs-support-readiness",
-        "finops-pricing",
-        "frontend-web",
-        "idea-evaluator",
-        "infra-devops",
-        "infra-sre",
-        "legal-compliance",
-        "llm-evals-orchestrator",
-        "notifications-email",
-        "operations-readiness",
-        "payments",
-        "product-analytics",
-        "product-analytics-growth",
-        "product-feature",
-        "qa-test-strategy",
-        "sec-appsec",
-        "sec-authz",
-        "sec-llm",
-        "sec-tenant-isolation",
-        "tenant-boundaries",
-        "tool-selector",
-        "ux-design",
-    }
-)
+# Exact, managed generated artifacts scheduled for retirement across runtimes. Deliberately
+# name allowlists so synchronization prunes only named SKILL.md files, never arbitrary user skills.
+RETIRED_PROJECT_SKILLS: dict[str, tuple[str, ...]] = {}
+RETIRED_GENERATED_SKILLS: frozenset[str] = frozenset()
 # The human-facing system map. Its inventory tables (skills/procedures) are regenerated from
 # the tracked repository between these markers so the counts stay accurate on every machine;
 # all prose OUTSIDE the markers is hand-written and left untouched.
@@ -688,12 +546,7 @@ def materialize_claude_artifacts(dry: bool) -> list[str]:
         for n in OUR_SKILLS
         if not (PROCEDURES_DIR / f"{n}.md").exists()
     ]
-    return (
-        actions
-        + materialize_obsolete_skill_siblings("claude", dry)
-        + materialize_retired_skill_artifacts("claude", dry)
-        + materialize_retired_agent_artifacts(dry)
-    )
+    return actions + materialize_retired_skill_artifacts("claude", dry)
 
 
 def materialize_codex_skill_artifacts(dry: bool) -> list[str]:
@@ -708,12 +561,7 @@ def materialize_codex_skill_artifacts(dry: bool) -> list[str]:
         if not dry:
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_bytes(data)
-    return (
-        actions
-        + materialize_obsolete_skill_siblings("codex", dry)
-        + materialize_retired_skill_artifacts("codex", dry)
-        + materialize_retired_skill_artifacts("legacy-codex", dry)
-    )
+    return actions + materialize_retired_skill_artifacts("codex", dry)
 
 
 def materialize_antigravity_skill_artifacts(dry: bool) -> list[str]:
@@ -743,25 +591,20 @@ def materialize_antigravity_skill_artifacts(dry: bool) -> list[str]:
         if not dry:
             ANTIGRAVITY_SKILLS_CONFIG.parent.mkdir(parents=True, exist_ok=True)
             ANTIGRAVITY_SKILLS_CONFIG.write_bytes(config)
-    return (
-        actions
-        + materialize_obsolete_skill_siblings("antigravity", dry)
-        + materialize_retired_skill_artifacts("antigravity", dry)
-    )
+    return actions + materialize_retired_skill_artifacts("antigravity", dry)
 
 
-
-
+def _skill_roots() -> dict[str, Path]:
+    return {
+        "claude": SKILLS_DIR,
+        "codex": CODEX_SKILLS_DIR,
+        "antigravity": ANTIGRAVITY_SKILLS_DIR,
+    }
 
 
 def retired_skill_symlinks(runtime: str) -> tuple[Path, ...]:
     """Return retired skill entries that are symlinks (unlink the link, never traverse it)."""
-    roots = {
-        "claude": SKILLS_DIR,
-        "codex": CODEX_SKILLS_DIR,
-        "legacy-codex": LEGACY_CODEX_SKILLS_DIR,
-        "antigravity": ANTIGRAVITY_SKILLS_DIR,
-    }
+    roots = _skill_roots()
     if runtime not in roots:
         raise ValueError(f"unknown generated-skill runtime: {runtime}")
     return tuple(
@@ -773,12 +616,7 @@ def retired_skill_symlinks(runtime: str) -> tuple[Path, ...]:
 
 def retired_skill_artifact_paths(runtime: str) -> tuple[Path, ...]:
     """Return the exact generated files a retirement is allowed to prune."""
-    roots = {
-        "claude": SKILLS_DIR,
-        "codex": CODEX_SKILLS_DIR,
-        "legacy-codex": LEGACY_CODEX_SKILLS_DIR,
-        "antigravity": ANTIGRAVITY_SKILLS_DIR,
-    }
+    roots = _skill_roots()
     if runtime not in roots:
         raise ValueError(f"unknown generated-skill runtime: {runtime}")
     paths = [
@@ -786,26 +624,12 @@ def retired_skill_artifact_paths(runtime: str) -> tuple[Path, ...]:
         for name in sorted(RETIRED_GENERATED_SKILLS)
         if not (roots[runtime] / name).is_symlink()
     ]
-    for name, siblings in sorted(RETIRED_SKILL_SIBLINGS.items()):
-        if not (roots[runtime] / name).is_symlink():
-            paths += [roots[runtime] / name / sibling for sibling in siblings]
-    if runtime == "claude":
-        paths += [COMMANDS_DIR / f"{name}.md" for name in sorted(RETIRED_COMMANDS)]
+    if runtime in ("claude", "codex"):
+        subdir = ".claude" if runtime == "claude" else ".agents"
         for name, projects in sorted(RETIRED_PROJECT_SKILLS.items()):
             for project in projects:
                 if (PROJECT_ROOT / project).is_dir():
-                    skill_dir = PROJECT_ROOT / project / ".claude" / "skills" / name
-                    if not skill_dir.is_symlink():
-                        paths.append(skill_dir / "SKILL.md")
-    if runtime == "codex":
-        paths += [
-            roots[runtime] / f"source-command-{name}" / "SKILL.md"
-            for name in sorted(RETIRED_COMMANDS)
-        ]
-        for name, projects in sorted(RETIRED_PROJECT_SKILLS.items()):
-            for project in projects:
-                if (PROJECT_ROOT / project).is_dir():
-                    skill_dir = PROJECT_ROOT / project / ".agents" / "skills" / name
+                    skill_dir = PROJECT_ROOT / project / subdir / "skills" / name
                     if not skill_dir.is_symlink():
                         paths.append(skill_dir / "SKILL.md")
     return tuple(paths)
@@ -813,12 +637,7 @@ def retired_skill_artifact_paths(runtime: str) -> tuple[Path, ...]:
 
 def retired_empty_skill_dirs(runtime: str) -> tuple[Path, ...]:
     """Return retired skill directories that are already empty and safe to rmdir."""
-    roots = {
-        "claude": SKILLS_DIR,
-        "codex": CODEX_SKILLS_DIR,
-        "legacy-codex": LEGACY_CODEX_SKILLS_DIR,
-        "antigravity": ANTIGRAVITY_SKILLS_DIR,
-    }
+    roots = _skill_roots()
     if runtime not in roots:
         raise ValueError(f"unknown generated-skill runtime: {runtime}")
     dirs: list[Path] = []
@@ -826,10 +645,11 @@ def retired_empty_skill_dirs(runtime: str) -> tuple[Path, ...]:
         d = roots[runtime] / name
         if d.is_dir() and not d.is_symlink() and not any(d.iterdir()):
             dirs.append(d)
-    if runtime == "claude":
+    if runtime in ("claude", "codex"):
+        subdir = ".claude" if runtime == "claude" else ".agents"
         for name, projects in sorted(RETIRED_PROJECT_SKILLS.items()):
             for project in projects:
-                d = PROJECT_ROOT / project / ".claude" / "skills" / name
+                d = PROJECT_ROOT / project / subdir / "skills" / name
                 if d.is_dir() and not d.is_symlink() and not any(d.iterdir()):
                     dirs.append(d)
     return tuple(dirs)
@@ -850,53 +670,13 @@ def materialize_retired_skill_artifacts(runtime: str, dry: bool) -> list[str]:
             if not path.is_file():
                 raise RuntimeError(f"retired generated target is not a file: {path}")
             path.unlink()
-            # Remove the skill directory only when the exact prune left it empty.
-            if path.parent.name != COMMANDS_DIR.name and not any(path.parent.iterdir()):
+            if not any(path.parent.iterdir()):
                 path.parent.rmdir()
     for d in retired_empty_skill_dirs(runtime):
         actions.append(f"remove empty retired dir {d}")
         if not dry and d.is_dir() and not d.is_symlink() and not any(d.iterdir()):
             d.rmdir()
     return actions
-
-
-def obsolete_skill_sibling_paths(runtime: str) -> tuple[Path, ...]:
-    """Return exact former alias files that canonical sibling names replace."""
-    roots = {
-        "claude": SKILLS_DIR,
-        "codex": CODEX_SKILLS_DIR,
-        "antigravity": ANTIGRAVITY_SKILLS_DIR,
-    }
-    if runtime not in roots:
-        raise ValueError(f"unknown generated-skill runtime: {runtime}")
-    names = OUR_SKILLS
-    paths: list[Path] = []
-    for name in names:
-        for sibling in sorted(PROCEDURES_DIR.glob(f"{name}.*.md")):
-            paths.append(roots[runtime] / name / sibling.name[len(name) + 1 :])
-    return tuple(paths)
-
-
-def materialize_obsolete_skill_siblings(runtime: str, dry: bool) -> list[str]:
-    """Prune only exact aliases previously emitted for canonical sibling files."""
-    actions: list[str] = []
-    for path in obsolete_skill_sibling_paths(runtime):
-        if not path.exists():
-            continue
-        actions.append(f"remove obsolete generated sibling {path}")
-        if not dry:
-            if not path.is_file():
-                raise RuntimeError(f"obsolete generated sibling is not a file: {path}")
-            path.unlink()
-    return actions
-
-
-def detect_obsolete_skill_sibling_drift(runtime: str) -> list[str]:
-    return [
-        f"{path}: obsolete generated sibling still present — run sync to prune exact target"
-        for path in obsolete_skill_sibling_paths(runtime)
-        if path.exists()
-    ]
 
 
 def detect_retired_skill_artifact_drift(runtime: str) -> list[str]:
@@ -914,32 +694,6 @@ def detect_retired_skill_artifact_drift(runtime: str) -> list[str]:
         for d in retired_empty_skill_dirs(runtime)
     ]
     return findings
-
-
-def retired_agent_artifact_paths() -> tuple[Path, ...]:
-    """Return the exact generated Claude agent files a retirement may prune."""
-    return tuple(AGENTS_DIR / f"{name}.md" for name in sorted(RETIRED_GENERATED_AGENTS))
-
-
-def materialize_retired_agent_artifacts(dry: bool) -> list[str]:
-    actions: list[str] = []
-    for path in retired_agent_artifact_paths():
-        if not path.exists():
-            continue
-        actions.append(f"remove retired {path}")
-        if not dry:
-            if not path.is_file():
-                raise RuntimeError(f"retired generated target is not a file: {path}")
-            path.unlink()
-    return actions
-
-
-def detect_retired_agent_artifact_drift() -> list[str]:
-    return [
-        f"{path}: RETIRED generated agent still present — run sync to prune exact target"
-        for path in retired_agent_artifact_paths()
-        if path.exists()
-    ]
 
 
 def _norm(s: str) -> str:
@@ -974,12 +728,7 @@ def detect_artifact_drift() -> list[str]:
                     f"{rel_claude(p)}: ORPHAN (agents are no longer generated) — "
                     f"delete the agent"
                 )
-    return (
-        drift
-        + detect_obsolete_skill_sibling_drift("claude")
-        + detect_retired_skill_artifact_drift("claude")
-        + detect_retired_agent_artifact_drift()
-    )
+    return drift + detect_retired_skill_artifact_drift("claude")
 
 
 def detect_codex_skill_drift() -> list[str]:
@@ -997,12 +746,7 @@ def detect_codex_skill_drift() -> list[str]:
                 f"{rel_codex(path)}: diverged from its procedures/ source — "
                 "sync OVERWRITES it; edit the canonical procedure"
             )
-    return (
-        drift
-        + detect_obsolete_skill_sibling_drift("codex")
-        + detect_retired_skill_artifact_drift("codex")
-        + detect_retired_skill_artifact_drift("legacy-codex")
-    )
+    return drift + detect_retired_skill_artifact_drift("codex")
 
 
 def detect_antigravity_skill_drift() -> list[str]:
@@ -1021,11 +765,7 @@ def detect_antigravity_skill_drift() -> list[str]:
         drift.append(
             f"Antigravity skill configuration drift: {ANTIGRAVITY_SKILLS_CONFIG}"
         )
-    return (
-        drift
-        + detect_obsolete_skill_sibling_drift("antigravity")
-        + detect_retired_skill_artifact_drift("antigravity")
-    )
+    return drift + detect_retired_skill_artifact_drift("antigravity")
 
 
 def detect_command_orphans(
@@ -1223,7 +963,7 @@ def build_guide_sections() -> dict[str, str]:
     )
 
     proc_files = (
-        sorted(p.name for p in PROCEDURES_DIR.glob("*.md") if p.name not in RETIRED_PROCEDURE_NAMES)
+        sorted(p.name for p in PROCEDURES_DIR.glob("*.md"))
         if PROCEDURES_DIR.exists()
         else []
     )
