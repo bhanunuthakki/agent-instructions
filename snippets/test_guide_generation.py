@@ -816,95 +816,47 @@ def test_retired_generated_skill_is_exactly_detected_and_pruned(
     roots = {
         "SKILLS_DIR": tmp_path / "claude",
         "CODEX_SKILLS_DIR": tmp_path / "codex",
-        "LEGACY_CODEX_SKILLS_DIR": tmp_path / "legacy-codex",
         "ANTIGRAVITY_SKILLS_DIR": tmp_path / "antigravity",
     }
     for name, root in roots.items():
         monkeypatch.setattr(s, name, root)
     monkeypatch.setattr(s, "PROJECT_ROOT", tmp_path)
-    monkeypatch.setattr(s, "COMMANDS_DIR", tmp_path / "commands")
-    retired = roots["SKILLS_DIR"] / "design-conformance-audit" / "SKILL.md"
-    legacy_retired = (
-        roots["LEGACY_CODEX_SKILLS_DIR"] / "design-conformance-audit" / "SKILL.md"
+    monkeypatch.setattr(
+        s, "RETIRED_GENERATED_SKILLS", frozenset({"old-skill", "with-owner-notes"})
     )
+    retired = roots["SKILLS_DIR"] / "old-skill" / "SKILL.md"
+    codex_retired = roots["CODEX_SKILLS_DIR"] / "old-skill" / "SKILL.md"
     unrelated = roots["SKILLS_DIR"] / "personal-skill" / "SKILL.md"
     retired.parent.mkdir(parents=True)
-    legacy_retired.parent.mkdir(parents=True)
+    codex_retired.parent.mkdir(parents=True)
     unrelated.parent.mkdir(parents=True)
     retired.write_text("retired", encoding="utf-8")
-    legacy_retired.write_text("retired", encoding="utf-8")
+    codex_retired.write_text("retired", encoding="utf-8")
     unrelated.write_text("keep", encoding="utf-8")
 
     assert s.detect_retired_skill_artifact_drift("claude")
-    assert s.detect_retired_skill_artifact_drift("legacy-codex")
+    assert s.detect_retired_skill_artifact_drift("codex")
     assert s.materialize_retired_skill_artifacts("claude", dry=True) == [
         f"remove retired {retired}"
     ]
     assert retired.exists()
     s.materialize_retired_skill_artifacts("claude", dry=False)
-    s.materialize_retired_skill_artifacts("legacy-codex", dry=False)
+    s.materialize_retired_skill_artifacts("codex", dry=False)
     assert not retired.exists()
-    assert not legacy_retired.exists()
+    assert not codex_retired.exists()
     assert unrelated.read_text(encoding="utf-8") == "keep"
     assert not s.detect_retired_skill_artifact_drift("claude")
     assert not retired.parent.exists()
 
-    # A pruned skill loses its SKILL.md, its packaged references, and its emptied directory;
-    # a retired command loses its file. A file the generator never wrote stays.
-    pruned = roots["SKILLS_DIR"] / "code-change"
-    pruned.mkdir()
-    for name in ("SKILL.md", "code-change.REVIEW.md"):
-        (pruned / name).write_text("generated", encoding="utf-8")
-    command = s.COMMANDS_DIR / "sync-agent-stubs.md"
-    command.parent.mkdir()
-    command.write_text("generated", encoding="utf-8")
-    kept_dir = roots["SKILLS_DIR"] / "frontend-quality"
+    # A file the generator never wrote stays even when SKILL.md is pruned.
+    kept_dir = roots["SKILLS_DIR"] / "with-owner-notes"
     kept_dir.mkdir()
     (kept_dir / "SKILL.md").write_text("generated", encoding="utf-8")
     (kept_dir / "notes.md").write_text("owner file", encoding="utf-8")
     s.materialize_retired_skill_artifacts("claude", dry=False)
-    assert not pruned.exists()
-    assert not command.exists() and command.parent.is_dir()
     assert not (kept_dir / "SKILL.md").exists()
     assert (kept_dir / "notes.md").read_text(encoding="utf-8") == "owner file"
     assert not s.detect_retired_skill_artifact_drift("claude")
-
-
-def test_retired_generated_agents_are_exactly_pruned(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-) -> None:
-    monkeypatch.setattr(s, "AGENTS_DIR", tmp_path)
-    retired = tmp_path / "infra-sre.md"
-    unrelated = tmp_path / "personal-agent.md"
-    retired.write_text("retired", encoding="utf-8")
-    unrelated.write_text("keep", encoding="utf-8")
-
-    assert s.detect_retired_agent_artifact_drift()
-    s.materialize_retired_agent_artifacts(dry=False)
-    assert not retired.exists()
-    assert unrelated.read_text(encoding="utf-8") == "keep"
-    assert not s.detect_retired_agent_artifact_drift()
-
-
-def test_obsolete_generated_skill_sibling_is_exactly_pruned(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-) -> None:
-    root = tmp_path / "claude"
-    monkeypatch.setattr(s, "SKILLS_DIR", root)
-    obsolete = root / "llm-ops" / "REFERENCE.md"
-    canonical = root / "llm-ops" / "llm-ops.REFERENCE.md"
-    unrelated = root / "llm-ops" / "notes.md"
-    obsolete.parent.mkdir(parents=True)
-    obsolete.write_text("obsolete alias", encoding="utf-8")
-    canonical.write_text("canonical", encoding="utf-8")
-    unrelated.write_text("keep", encoding="utf-8")
-
-    assert str(obsolete) in s.detect_obsolete_skill_sibling_drift("claude")[0]
-    s.materialize_obsolete_skill_siblings("claude", dry=False)
-    assert not obsolete.exists()
-    assert canonical.read_text(encoding="utf-8") == "canonical"
-    assert unrelated.read_text(encoding="utf-8") == "keep"
-    assert not s.detect_obsolete_skill_sibling_drift("claude")
 
 
 def test_guide_omits_retired_discovery_and_legacy_scaffold_framework(

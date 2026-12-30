@@ -126,43 +126,45 @@ def test_retired_project_skills_and_empty_retired_dirs_are_pruned(
 ) -> None:
     monkeypatch.setattr(sync, "PROJECT_ROOT", tmp_path)
     monkeypatch.setattr(sync, "SKILLS_DIR", tmp_path / "claude-skills")
-    monkeypatch.setattr(sync, "LEGACY_CODEX_SKILLS_DIR", tmp_path / "legacy-codex")
+    monkeypatch.setattr(sync, "CODEX_SKILLS_DIR", tmp_path / "codex-skills")
     monkeypatch.setattr(sync, "RETIRED_PROJECT_SKILLS", {"chisle": ("earnings-summary",)})
+    monkeypatch.setattr(sync, "RETIRED_GENERATED_SKILLS", frozenset({"old-skill"}))
 
     retired_proj = tmp_path / "earnings-summary" / ".claude" / "skills" / "chisle"
     retired_proj.mkdir(parents=True)
     (retired_proj / "SKILL.md").write_text("old chisle", encoding="utf-8")
 
-    empty_legacy = tmp_path / "legacy-codex" / "earnings-summary-investing"
-    empty_legacy.mkdir(parents=True)
+    empty_codex = tmp_path / "codex-skills" / "old-skill"
+    empty_codex.mkdir(parents=True)
 
     assert sync.detect_retired_skill_artifact_drift("claude")
-    assert sync.detect_retired_skill_artifact_drift("legacy-codex")
+    assert sync.detect_retired_skill_artifact_drift("codex")
 
     sync.materialize_retired_skill_artifacts("claude", dry=False)
-    sync.materialize_retired_skill_artifacts("legacy-codex", dry=False)
+    sync.materialize_retired_skill_artifacts("codex", dry=False)
 
     assert not retired_proj.exists()
-    assert not empty_legacy.exists()
+    assert not empty_codex.exists()
     assert sync.detect_retired_skill_artifact_drift("claude") == []
-    assert sync.detect_retired_skill_artifact_drift("legacy-codex") == []
+    assert sync.detect_retired_skill_artifact_drift("codex") == []
 
 
 def test_retired_symlink_unlinks_without_deleting_target_files(
     tmp_path: Path, monkeypatch
 ) -> None:
-    monkeypatch.setattr(sync, "LEGACY_CODEX_SKILLS_DIR", tmp_path / "legacy-codex")
-    target = tmp_path / "canonical-repo" / "ownership-disclosure-scan"
+    monkeypatch.setattr(sync, "CODEX_SKILLS_DIR", tmp_path / "codex-skills")
+    monkeypatch.setattr(sync, "RETIRED_GENERATED_SKILLS", frozenset({"linked-skill"}))
+    target = tmp_path / "canonical-repo" / "linked-skill"
     target.mkdir(parents=True)
     target_skill = target / "SKILL.md"
     target_skill.write_text("canonical skill", encoding="utf-8")
 
-    (tmp_path / "legacy-codex").mkdir()
-    link = tmp_path / "legacy-codex" / "ownership-disclosure-scan"
+    (tmp_path / "codex-skills").mkdir()
+    link = tmp_path / "codex-skills" / "linked-skill"
     link.symlink_to(target)
 
-    assert sync.detect_retired_skill_artifact_drift("legacy-codex")
-    sync.materialize_retired_skill_artifacts("legacy-codex", dry=False)
+    assert sync.detect_retired_skill_artifact_drift("codex")
+    sync.materialize_retired_skill_artifacts("codex", dry=False)
     assert not link.is_symlink() and not link.exists()
     assert target_skill.read_text(encoding="utf-8") == "canonical skill"
-    assert sync.detect_retired_skill_artifact_drift("legacy-codex") == []
+    assert sync.detect_retired_skill_artifact_drift("codex") == []
