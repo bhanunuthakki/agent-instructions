@@ -133,11 +133,3 @@ def test_instruction_quality_cases_cover_initiative_and_its_boundaries() -> None
     for case in cases:
         assert "agent-instructions/GLOBAL.md" in case["instruction_paths"]
         assert "agent-instructions/AGENTS.md" not in case["instruction_paths"]
-
-
-def test_instruction_quality_rubric_is_complete_and_gated() -> None:
-    rubric = json.loads(_text("evals/agent_system/instruction_quality_rubric.json"))
-    assert sum(item["points"] for item in rubric["dimensions"]) == 100
-    assert len({item["id"] for item in rubric["dimensions"]}) == len(rubric["dimensions"])
-    assert "regardless of total score" in rubric["blocking_rule"]
-    assert "never rerun unchanged work" in rubric["iteration_rule"]

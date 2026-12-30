@@ -19,8 +19,8 @@ MAX_CONTRACT_BYTES = 1_900
 MAX_DEPLOYED_CONTRACT_BYTES = 2_150
 MAX_REPO_AGENTS_BYTES = 2_050
 MAX_WRAPPER_BYTES = 100
-MAX_GLOBAL_SKILLS = 5
-MAX_LISTING_BYTES = 1_100
+MAX_GLOBAL_SKILLS = 4
+MAX_LISTING_BYTES = 750
 
 
 def test_global_contract_stays_inside_its_byte_budget() -> None:
@@ -56,8 +56,7 @@ def test_backticked_package_paths_are_relocated_with_the_contract() -> None:
 
 
 def test_global_skill_listing_stays_inside_its_budget() -> None:
-    names = [*s.OUR_SKILLS, *s.COMMAND_SOURCES]
-    assert len(names) <= MAX_GLOBAL_SKILLS
+    assert len(s.OUR_SKILLS) <= MAX_GLOBAL_SKILLS
     listing = 0
     for name in s.OUR_SKILLS:
         meta = s.parse_frontmatter((ROOT / "procedures" / f"{name}.md").read_text(encoding="utf-8"))
@@ -68,7 +67,6 @@ def test_global_skill_listing_stays_inside_its_budget() -> None:
 def test_retired_skills_do_not_return_without_leaving_the_retired_list() -> None:
     assert not set(s.OUR_SKILLS) & set(s.RETIRED_GENERATED_SKILLS)
     assert not set(s.OUR_SKILLS) & set(s.PROJECT_SKILLS)
-    assert not set(s.COMMAND_SOURCES) & set(s.RETIRED_COMMANDS)
 
 
 def test_project_skill_is_generated_only_into_its_project(tmp_path, monkeypatch) -> None:
