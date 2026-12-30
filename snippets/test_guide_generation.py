@@ -30,7 +30,7 @@ def _body_without_link_targets(text: str) -> str:
     return s.MARKDOWN_LINK.sub(lambda match: match.group(1) + "TARGET" + match.group(3), text)
 
 
-MARKER_KEYS = ("skills", "commands", "agents", "procedures", "projects")
+MARKER_KEYS = ("skills", "procedures")
 
 
 def test_hook_probe_marks_project_as_safe_for_sandboxed_runtimes(
@@ -151,8 +151,65 @@ def test_shared_hooks_do_not_bypass_install_or_guess_project_validation() -> Non
         assert command not in pre_push
     assert 'run sh "$local_hook" "$@"' in pre_push
     assert 'if [ "$root" = "$hook_repo" ]' in pre_push
+    assert 'git rev-parse --git-common-dir' in pre_push
     assert 'run "$python_bin" "$public_boundary"' in pre_push
     assert 'run "$python_bin" "$stubs" --check --artifacts-only' in pre_push
+
+
+def test_instruction_push_gate_runs_in_linked_worktree(tmp_path: Path) -> None:
+    main_repo = tmp_path / "agent-instructions"
+    main_repo.mkdir()
+    subprocess.run(["git", "init", "-q", "-b", "main"], cwd=main_repo, check=True)
+    subprocess.run(["git", "config", "user.email", "test@example.com"], cwd=main_repo, check=True)
+    subprocess.run(["git", "config", "user.name", "Test"], cwd=main_repo, check=True)
+    (main_repo / "githooks").mkdir()
+    (main_repo / "githooks" / "pre-push").write_text(
+        (s.HOOKS_DIR / "pre-push").read_text(encoding="utf-8"), encoding="utf-8"
+    )
+    (main_repo / "snippets").mkdir()
+    (main_repo / "snippets" / "sync_agent_stubs.py").write_text("# stub\n", encoding="utf-8")
+    (main_repo / "snippets" / "check_public_boundary.py").write_text("# stub\n", encoding="utf-8")
+    subprocess.run(["git", "add", "."], cwd=main_repo, check=True)
+    subprocess.run(["git", "commit", "-q", "-m", "init"], cwd=main_repo, check=True)
+
+    worktree = tmp_path / "wt-feature"
+    subprocess.run(
+        ["git", "worktree", "add", "-q", "-b", "feature", str(worktree)],
+        cwd=main_repo,
+        check=True,
+    )
+
+    call_log = tmp_path / "wt-python-calls.log"
+    fake_python = tmp_path / "wt-python"
+    fake_python.write_text(
+        "#!/bin/sh\n"
+        'printf \'%s\\n\' "$*" >> "$PYTHON_LOG"\n',
+        encoding="utf-8",
+    )
+    fake_python.chmod(0o755)
+    env = {
+        **os.environ,
+        "PYTHON_BIN": str(fake_python),
+        "PYTHON_LOG": str(call_log),
+    }
+    env.pop("AGENT_INSTRUCTIONS_HOME", None)
+
+    completed = subprocess.run(
+        ["sh", str(main_repo / "githooks" / "pre-push")],
+        cwd=worktree,
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+    assert completed.returncode == 0, completed.stderr
+    calls = call_log.read_text(encoding="utf-8")
+    expected_wt = worktree.resolve()
+    assert f"{expected_wt / 'snippets' / 'check_public_boundary.py'}" in calls
+    assert f"{expected_wt / 'snippets' / 'sync_agent_stubs.py'} --check --artifacts-only" in calls
+    assert f"-m pytest {expected_wt / 'snippets'} -q" in calls
+    assert f"-m pytest {expected_wt / 'packages' / 'fleetllm' / 'tests'} -q" in calls
 
 
 def test_pre_commit_blocks_inline_secret_without_echoing_value(tmp_path: Path) -> None:
@@ -340,16 +397,6 @@ def test_instruction_push_gate_rejects_invalid_python_override(tmp_path: Path) -
     assert "PYTHON_BIN is not executable" in completed.stderr
 
 
-def test_command_artifacts_share_one_canonical_source() -> None:
-    claude = s.build_claude_artifacts()
-    codex = s.build_codex_skill_artifacts()
-    for command, source in s.COMMAND_SOURCES.items():
-        expected = source.read_text(encoding="utf-8", errors="replace")
-        codex_name = f"source-command-{command}"
-        assert claude[s.COMMANDS_DIR / f"{command}.md"] == expected
-        assert codex[s.CODEX_SKILLS_DIR / codex_name / "SKILL.md"] == expected
-
-
 def test_semantic_linter_rejects_reversed_canonical_direction(tmp_path: Path) -> None:
     bad = tmp_path / "bad.md"
     bad.write_text(
@@ -512,19 +559,19 @@ def test_skills_section_lists_every_canonical_skill() -> None:
     assert str(len(present)) in body  # the count is rendered and truthful
 
 
+def test_guide_is_machine_independent_with_empty_project_root(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(s, "PROJECT_ROOT", tmp_path)
+    monkeypatch.setattr(s, "SCRATCH", tmp_path)
+    assert s.detect_guide_drift() == []
 
-def test_projects_section_splits_wired_from_unwired() -> None:
-    body = s.build_guide_sections()["projects"]
-    for child in s.project_dirs():
-        assert child.name in body  # every real project surfaces, wired or not
 
-
-def test_projects_section_excludes_hidden_and_temp_dirs() -> None:
-    body = s.build_guide_sections()["projects"]
+def test_project_discovery_excludes_hidden_and_temp_dirs() -> None:
     if not s.SCRATCH.is_dir():
         return
+    discovered = {p.name for p in s.project_dirs()}
     for child in s.SCRATCH.iterdir():
-        # The instruction root is deliberately included, even in a linked worktree.
         if child.resolve() == s.ROOT_REPO.resolve():
             continue
         if child.is_dir() and (
@@ -533,9 +580,7 @@ def test_projects_section_excludes_hidden_and_temp_dirs() -> None:
             or child.name in s.SKIP_PROJECT_NAMES
             or s.is_linked_git_worktree(child)
         ):
-            assert (
-                child.name not in body
-            )  # Drive temp/hidden dirs never leak into the map
+            assert child.name not in discovered
 
 
 def test_project_discovery_excludes_non_repositories(
@@ -573,10 +618,6 @@ def test_project_discovery_checks_unwired_projects_too() -> None:
 def test_demo_sandbox_is_preserved_but_excluded_from_active_projects() -> None:
     assert "demo_sandbox" in s.SKIP_PROJECT_NAMES
     assert all(project.name != "demo_sandbox" for project in s.project_dirs())
-
-
-def test_no_active_project_wrapper_is_deferred() -> None:
-    assert not s.DEFERRED_WRAPPER_PROJECT_NAMES
 
 
 def test_linked_git_worktree_is_not_treated_as_a_separate_project(
@@ -734,7 +775,7 @@ def test_antigravity_skill_artifacts_preserve_source_except_link_targets() -> (
     None
 ):
     arts = s.build_antigravity_skill_artifacts()
-    for name in [*s.OUR_SKILLS, *s.CODEX_ONLY_SKILLS]:
+    for name in s.OUR_SKILLS:
         src = s.PROCEDURES_DIR / f"{name}.md"
         if src.exists():
             target = s.ANTIGRAVITY_SKILLS_DIR / name / "SKILL.md"
@@ -758,7 +799,6 @@ def test_progressive_disclosure_skills_are_generated_for_both_runtimes() -> None
         "cleanup",
         "llm-ops",
         "machine-operations",
-        "socratic-tutor",
     }
     assert names <= set(s.OUR_SKILLS)
     claude = s.build_claude_artifacts()

@@ -24,13 +24,27 @@ if [ -f "$local_hook" ]; then
 fi
 
 # --- Global instruction-system gate (the AGENTS.md / procedures/ system stays in sync) ---
-# Runs only when pushing the instruction repository. Other repositories should not fail because
-# a separate checkout's generated runtime adapters or machine inventory drifted.
+# Runs only when pushing the instruction repository (main checkout or any linked worktree).
+# Other repositories should not fail because a separate checkout's adapters or inventory drifted.
 hook_dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd -P)
 hook_repo=$(CDPATH= cd -- "$hook_dir/.." && pwd -P)
-instructions_home=${AGENT_INSTRUCTIONS_HOME:-$hook_repo}
+instructions_home=${AGENT_INSTRUCTIONS_HOME:-$root}
 stubs="$instructions_home/snippets/sync_agent_stubs.py"
+is_instruction_repo=0
 if [ "$root" = "$hook_repo" ]; then
+  is_instruction_repo=1
+else
+  repo_common=$(git rev-parse --git-common-dir 2>/dev/null || true)
+  hook_common=$(git -C "$hook_repo" rev-parse --git-common-dir 2>/dev/null || true)
+  if [ -n "$repo_common" ] && [ -n "$hook_common" ]; then
+    repo_common=$(CDPATH= cd -- "$root" && cd -- "$repo_common" 2>/dev/null && pwd -P)
+    hook_common=$(CDPATH= cd -- "$hook_repo" && cd -- "$hook_common" 2>/dev/null && pwd -P)
+    if [ -n "$repo_common" ] && [ "$repo_common" = "$hook_common" ]; then
+      is_instruction_repo=1
+    fi
+  fi
+fi
+if [ "$is_instruction_repo" -eq 1 ]; then
   if [ -n "${PYTHON_BIN:-}" ]; then
     python_bin=$PYTHON_BIN
   elif has python3; then

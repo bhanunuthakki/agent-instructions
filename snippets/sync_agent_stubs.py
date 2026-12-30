@@ -84,9 +84,7 @@ OUR_SKILLS = [
     "cleanup",
     "llm-ops",
     "machine-operations",
-    "socratic-tutor",
 ]
-CODEX_ONLY_SKILLS: list[str] = []
 # Skills that one project uses. The procedure stays canonical here; the generated copy goes to
 # that project's `.claude/skills/` and `.agents/skills/`, not to any global root.
 PROJECT_SKILLS: dict[str, tuple[str, ...]] = {
@@ -135,6 +133,8 @@ RETIRED_GENERATED_SKILLS = frozenset(
         "context-engineering",
         "judging",
         "model-frontier",
+        # Retired 2026-12-29: non-coding tutoring moved to consumer Gemini UI.
+        "socratic-tutor",
         # Stray project skills formerly left under ~/.codex/skills/.
         "earnings-summary-investing",
         "huntdesk-career-journal",
@@ -231,13 +231,11 @@ RETIRED_GENERATED_AGENTS = frozenset(
         "ux-design",
     }
 )
-COMMAND_SOURCES: dict[str, Path] = {}
-
-# The human-facing system map. Its inventory tables (skills/commands/agents/procedures/projects)
-# are regenerated from the filesystem between these markers so the counts can never silently drift;
+# The human-facing system map. Its inventory tables (skills/procedures) are regenerated from
+# the tracked repository between these markers so the counts stay accurate on every machine;
 # all prose OUTSIDE the markers is hand-written and left untouched.
 GUIDE_PATH = ROOT_REPO / "AGENTS_GUIDE.md"
-GUIDE_MARKERS = ("skills", "commands", "agents", "procedures", "projects")
+GUIDE_MARKERS = ("skills", "procedures")
 # A healthy project CLAUDE.md/GEMINI.md is a thin @import wrapper. More than this much prose
 # (beyond the title + import line) suggests a one-off leaked into the wrapper instead of the rulebook.
 WRAPPER_MAX_CHARS = 500
@@ -249,7 +247,6 @@ WRAPPER_MAX_CHARS = 500
 # including documentation-only repositories such as xr-glasses-dev-guide.
 SKIP_PREFIXES = ("_presync", "_reconcile", "_redeploy", "localwip", "reconcile-backup")
 SKIP_PROJECT_NAMES = frozenset({"demo_sandbox"})
-DEFERRED_WRAPPER_PROJECT_NAMES: frozenset[str] = frozenset()
 
 
 def is_worktree_path(p: Path) -> bool:
@@ -463,19 +460,13 @@ def build_claude_artifacts() -> dict[Path, str]:
             for sib in sorted(PROCEDURES_DIR.glob(f"{name}.*.md")):
                 out[target / sib.name] = skill_source_text(sib, name)
 
-    # Commands: one canonical source per command, shared byte-for-byte with Codex.
-    for command, source in COMMAND_SOURCES.items():
-        if source.exists():
-            out[COMMANDS_DIR / f"{command}.md"] = source.read_text(
-                encoding="utf-8", errors="replace"
-            )
     return out
 
 
 def build_codex_skill_artifacts() -> dict[Path, str]:
     """Pure: canonical procedures mapped to Codex's native personal skill directory."""
     out: dict[Path, str] = {}
-    for name in [*OUR_SKILLS, *CODEX_ONLY_SKILLS]:
+    for name in OUR_SKILLS:
         proc = PROCEDURES_DIR / f"{name}.md"
         if not proc.exists():
             continue
@@ -498,19 +489,13 @@ def build_codex_skill_artifacts() -> dict[Path, str]:
             out[target / "SKILL.md"] = skill_source_text(proc, name)
             for sibling in sorted(PROCEDURES_DIR.glob(f"{name}.*.md")):
                 out[target / sibling.name] = skill_source_text(sibling, name)
-    for command, source in COMMAND_SOURCES.items():
-        if not source.exists():
-            continue
-        out[CODEX_SKILLS_DIR / f"source-command-{command}" / "SKILL.md"] = source.read_text(
-            encoding="utf-8", errors="replace"
-        )
     return out
 
 
 def build_antigravity_skill_artifacts() -> dict[Path, str]:
     """Map canonical procedures to Antigravity's registered shared skill directory."""
     out: dict[Path, str] = {}
-    for name in [*OUR_SKILLS, *CODEX_ONLY_SKILLS]:
+    for name in OUR_SKILLS:
         proc = PROCEDURES_DIR / f"{name}.md"
         if not proc.exists():
             continue
@@ -884,7 +869,7 @@ def obsolete_skill_sibling_paths(runtime: str) -> tuple[Path, ...]:
     }
     if runtime not in roots:
         raise ValueError(f"unknown generated-skill runtime: {runtime}")
-    names = [*OUR_SKILLS, *CODEX_ONLY_SKILLS] if runtime != "claude" else OUR_SKILLS
+    names = OUR_SKILLS
     paths: list[Path] = []
     for name in names:
         for sibling in sorted(PROCEDURES_DIR.glob(f"{name}.*.md")):
@@ -1046,18 +1031,13 @@ def detect_antigravity_skill_drift() -> list[str]:
 def detect_command_orphans(
     commands_dir: Path = COMMANDS_DIR, codex_skills_dir: Path = CODEX_SKILLS_DIR
 ) -> list[str]:
-    expected_commands = {f"{name}.md" for name in COMMAND_SOURCES}
-    expected_codex = {f"source-command-{name}" for name in COMMAND_SOURCES}
     findings: list[str] = []
     if commands_dir.exists():
         for path in sorted(commands_dir.glob("*.md")):
-            if path.name not in expected_commands:
-                findings.append(
-                    f"{path}: ORPHAN command with no canonical COMMAND_SOURCES entry"
-                )
+            findings.append(f"{path}: ORPHAN command with no canonical command source")
     if codex_skills_dir.exists():
         for path in sorted(codex_skills_dir.glob("source-command-*")):
-            if path.is_dir() and path.name not in expected_codex:
+            if path.is_dir():
                 findings.append(
                     f"{path}: ORPHAN source-command skill with no canonical command source"
                 )
@@ -1226,9 +1206,8 @@ def _md_table(header: tuple[str, str], rows: list[tuple[str, str]]) -> str:
 
 
 def build_guide_sections() -> dict[str, str]:
-    """Pure: the inventory tables AGENTS_GUIDE.md should hold, derived ENTIRELY from the filesystem
-    (skills and commands from the canonical procedures/, projects from scratch). Because the counts + names are computed here, the
-    human map can never silently fall out of step with what is actually on disk."""
+    """Pure: the inventory tables AGENTS_GUIDE.md should hold, derived solely from tracked
+    repository sources (skills and procedures) so the guide never drifts across machines."""
     skill_rows: list[tuple[str, str]] = []
     for name in sorted(OUR_SKILLS):
         md = PROCEDURES_DIR / f"{name}.md"
@@ -1243,18 +1222,6 @@ def build_guide_sections() -> dict[str, str]:
         f"\n\n" + _md_table(("Skill", "What it does"), skill_rows)
     )
 
-    cmd_rows: list[tuple[str, str]] = []
-    for md in sorted(COMMANDS_DIR.glob("*.md")):
-        desc = parse_frontmatter(md.read_text(encoding="utf-8", errors="replace")).get(
-            "description", ""
-        )
-        cmd_rows.append((f"`/{md.stem}`", first_sentence(desc)))
-    commands = f"**{len(cmd_rows)} commands** — type these.\n\n" + _md_table(
-        ("Command", "What it does"), cmd_rows
-    )
-
-    agents = "No generated audit agents. Use the runtime's general-purpose worker through `agent-operations`."
-
     proc_files = (
         sorted(p.name for p in PROCEDURES_DIR.glob("*.md") if p.name not in RETIRED_PROCEDURE_NAMES)
         if PROCEDURES_DIR.exists()
@@ -1267,38 +1234,9 @@ def build_guide_sections() -> dict[str, str]:
         f"markdown Claude runs:\n\n" + ", ".join(f"`{f}`" for f in proc_files)
     )
 
-    wired_rows: list[tuple[str, str]] = []
-    unwired: list[str] = []
-    guide_projects = [ROOT_REPO, *project_dirs()]
-    for child in guide_projects:
-        if (child / "AGENTS.md").exists() or (child / "GEMINI.md").exists():
-            present = [
-                n
-                for n in ("AGENTS.md", "CLAUDE.md", "GEMINI.md")
-                if (child / n).exists()
-            ]
-            wired_rows.append((child.name, ", ".join(present)))
-        else:
-            unwired.append(child.name)
-    projects = (
-        f"**{len(wired_rows)} projects** in the discovered population. Present "
-        f"rulebooks layer local `AGENTS.md` on the global core:\n\n"
-        + _md_table(("Project", "Rulebook files present"), wired_rows)
-    )
-    if unwired:
-        projects += (
-            "\n\n_Not wired (no `AGENTS.md`, so project-specific guidance is missing — run "
-            "`snippets/sync_agent_stubs.py` after adding one): "
-            + ", ".join(f"`{n}`" for n in unwired)
-            + "._"
-        )
-
     return {
         "skills": skills,
-        "commands": commands,
-        "agents": agents,
         "procedures": procedures,
-        "projects": projects,
     }
 
 
@@ -1334,7 +1272,7 @@ def materialize_guide(dry: bool) -> list[str]:
     if not dry:
         GUIDE_PATH.write_bytes(updated.encode("utf-8"))
     return [
-        "AGENTS_GUIDE.md: regenerated inventory tables (skills/commands/agents/procedures/projects)"
+        "AGENTS_GUIDE.md: regenerated inventory tables (skills/procedures)"
     ]
 
 
@@ -1445,19 +1383,13 @@ def main() -> None:
         for proj in project_dirs():
             if is_worktree_path(proj):
                 continue
-            wrapper_actions = (
-                []
-                if proj.name in DEFERRED_WRAPPER_PROJECT_NAMES
-                else ensure_wrappers(proj, readonly)
-            )
-            actions = wrapper_actions + ensure_hooks(proj, readonly)
+            actions = ensure_wrappers(proj, readonly) + ensure_hooks(proj, readonly)
             if actions:
                 pending = True
                 print(f"[{proj.name}]")
                 for a in actions:
                     print(f"  - {a}")
-            if proj.name not in DEFERRED_WRAPPER_PROJECT_NAMES:
-                drift += detect_wrapper_drift(proj)
+            drift += detect_wrapper_drift(proj)
 
     claude_actions = materialize_claude_artifacts(readonly)
     if claude_actions:
