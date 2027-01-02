@@ -15,6 +15,7 @@ An application LLM call is complete only when its route, schema, cost, failure p
 - Set durable per-model reasoning effort in `model_effort_defaults` (`config/llm_routing_policy.json`) and read it with `resolve_effort`; an explicit effort wins, and an unlisted model returns `None` so the CLI uses its own default.
 - Membership wrappers (`fleetllm.agy_cli`, `fleetllm.claude_cli`) run answer-only in isolated temp directories and strip metered API keys and reroute env vars (`DROP_ENV` + credential suffixes) so billing never switches silently.
 - OpenRouter is an opt-in last-resort metered fallback after membership failure, dispatched through one wrapper with `on_exceed = block` and per-use alerting.
+- Local open-weight inference via Ollama is dormant and excluded from default fleet routes; if revived later, use the stdlib-only own-network helper [`snippets/ollama_local.py`](../snippets/ollama_local.py) (optionally bridged over a private tailnet with `tailscale serve --bg --tcp 11434 tcp://127.0.0.1:11434`).
 - Explicit Judge routes stay separate (`config/judge_route.json` or project judge authority) and never inherit ordinary application fallback.
 
 ## Contracts, budgets, and telemetry
