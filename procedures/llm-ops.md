@@ -10,7 +10,7 @@ An application LLM call is complete only when its route, schema, cost, failure p
 ## Entry point and fleet routing
 
 - Route every application LLM call through one typed repository entry point taking a closed `Purpose` enum, validated inputs, and an output schema—never hardcode model IDs at feature call sites.
-- [`packages/fleetllm`](../packages/fleetllm) is the canonical transport and policy package (`fleetllm.claude_cli`, `fleetllm.agy_cli`, `fleetllm.policy`). `snippets/llm_policy.py` remains a compatibility shim for existing sibling imports.
+- [`packages/fleetllm`](../packages/fleetllm) is the canonical transport and policy package (`fleetllm.claude_cli`, `fleetllm.agy_cli`, `fleetllm.policy`).
 - Fleet provider preference is `gemini > claude`: subscription applications default to `agy > claude` (`default_application_route: ["agy", "claude"]` in `config/llm_routing_policy.json`, with `gemini-4-neon` driver, `gemini-4-hydrogen` workhorse, `claude` fallback, and `codex` disabled). Where Factory CLI (`droid`) is installed, it serves as an optional secondary subscription fallback within the same model family (`agy > droid` for Gemini; `claude > droid` for Claude text). Resolve provider order through `fleetllm.policy` without duplicating provider tuples or adding custom routing env vars.
 - Set durable per-model reasoning effort in `model_effort_defaults` (`config/llm_routing_policy.json`) and read it with `resolve_effort`; an explicit effort wins, and an unlisted model returns `None` so the CLI uses its own default.
 - Membership wrappers (`fleetllm.agy_cli`, `fleetllm.claude_cli`) run answer-only in isolated temp directories and strip metered API keys and reroute env vars (`DROP_ENV` + credential suffixes) so billing never switches silently.
