@@ -6,7 +6,7 @@ This repository owns the shared contract, canonical procedures, runtime adapters
 
 - `GLOBAL.md` owns cross-project authority, secret, live-state, and reporting rules (capped by `snippets/test_global_layer_budget.py`). `CLAUDE.md` and `GEMINI.md` are thin `@./AGENTS.md` wrappers.
 - `procedures/` owns canonical workflows. `snippets/sync_agent_stubs.py` generates global and `PROJECT_SKILLS` adapters and `AGENTS_GUIDE.md` tables, and wires `githooks/`. Edit tracked source only; never edit generated copies.
-- `packages/fleetllm/` is the canonical stdlib-only package for subscription CLIs, policy, and pure eval math. Siblings still import `snippets/` compatibility wrappers (`claude_cli.py`, `llm_policy.py`), `codex_cli.py`, `linear_cli.py`, and `config/` routes; preserve their public interfaces.
+- `packages/fleetllm/` is the canonical stdlib-only package for subscription CLIs, policy, and pure eval math. Siblings still reference `snippets/llm_policy.py`, `snippets/linear_cli.py`, and `config/` routes; preserve their public interfaces.
 - Private registries (`operations/HOSTS.md`, `operations/JOBS.md`) and raw evaluation artifacts belong in ignored `.private-state/` (`AGENT_INSTRUCTIONS_PRIVATE_STATE_ROOT`), enforced by `snippets/check_public_boundary.py`.
 - `evals/agent_system/` owns routing and interaction corpora; structural tests do not prove live model behavior.
 

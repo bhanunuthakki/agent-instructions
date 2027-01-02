@@ -16,6 +16,6 @@ python3 snippets/interaction_outcome_eval.py --cases evals/agent_system/storage_
 python3 snippets/interaction_outcome_eval.py --qualify-pair FIRST_RESULT SECOND_RESULT
 ```
 
-- **Defaults & transports:** candidate model and effort come from `config/llm_routing_policy.json` (`role_defaults.driver`, `model_effort_defaults`); advisory judge comes from `config/judge_route.json`. Candidate and judge models must differ. Calls route by prefix (`claude-*` and `gemini-*` via `fleetllm`, `gpt-*` via `snippets/codex_cli.py`).
+- **Defaults & transports:** candidate model and effort come from `config/llm_routing_policy.json` (`role_defaults.driver`, `model_effort_defaults`); advisory judge comes from `config/judge_route.json`. Candidate and judge models must differ. Calls route by prefix (`claude-*` and `gemini-*` via `fleetllm`).
 - **Receipts & thresholds:** each attempt writes a unique directory under `.tmp/interaction_outcome_eval/` with corpus, instruction, and contract hashes, withheld judge criteria, at most one format-only judge repair, and deterministic scores. Numeric floor and 2-run `--qualify-pair` rules live in `snippets/interaction_outcome_eval.py` (no skipping intervening completed runs; never rerun an unchanged revision to fish for a pass).
 - **Evidence limits:** these runs test single-turn proposed responses, not live tool execution. Models or runtimes not exercised in a receipt remain unqualified.
