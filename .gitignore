@@ -14,7 +14,9 @@
 !/procedures/
 !/snippets/
 !/githooks/
-!/.githooks/
+!/.agents/
+/.agents/*
+!/.agents/skills/
 !/config/
 !/.github/
 !/packages/

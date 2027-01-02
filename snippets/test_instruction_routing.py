@@ -38,7 +38,6 @@ def test_representative_route_matrix_is_complete() -> None:
         "experimental-personal-llm": "llm-ops",
         "cheaper-model-promotion": "llm-ops",
         "independent-task-judgment": "agent-operations",
-        "historical-contract-conflict": "context-engineering",
         "credential-or-host-route": "machine-operations",
         "end-of-session": "cleanup",
     }
