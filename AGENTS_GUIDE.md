@@ -33,9 +33,9 @@ The **inventory tables** below (skills · procedures) are **auto-generated** fro
 ## Procedures — the tool-neutral export
 
 <!-- BEGIN:procedures -->
-**8 files** in `procedures/` — the **canonical, tool-neutral source**. `sync_agent_stubs.py` generates 4 shared Claude, Codex, and Antigravity skills FROM these, so every runtime reads the same markdown Claude runs:
+**7 files** in `procedures/` — the **canonical, tool-neutral source**. `sync_agent_stubs.py` generates 4 shared Claude, Codex, and Antigravity skills FROM these, so every runtime reads the same markdown Claude runs:
 
-`INDEX.md`, `agent-operations.md`, `cleanup.md`, `context-engineering.REFERENCE.md`, `context-engineering.md`, `llm-ops.REFERENCE.md`, `llm-ops.md`, `machine-operations.md`
+`INDEX.md`, `agent-operations.md`, `cleanup.md`, `context-engineering.md`, `llm-ops.REFERENCE.md`, `llm-ops.md`, `machine-operations.md`
 <!-- END:procedures -->
 
 ## Adding a new project

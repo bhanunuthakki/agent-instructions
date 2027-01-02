@@ -44,8 +44,6 @@ def configured_path(name: str, default: Path) -> Path:
 
 USER_HOME = Path.home()
 PROJECT_ROOT = configured_path("BHANU_DEVELOPER_ROOT", ROOT_REPO.parent)
-# Compatibility alias for internal callers while the project-root terminology settles.
-SCRATCH = PROJECT_ROOT
 HOOKS_DIR = ROOT_REPO / "githooks"
 PRIVATE_STATE_ROOT = configured_path(
     "AGENT_INSTRUCTIONS_PRIVATE_STATE_ROOT", ROOT_REPO / ".private-state"
@@ -58,8 +56,6 @@ PRIVATE_STATE_ROOT = configured_path(
 # ~/.claude/* or ~/.agents/* copy (it is overwritten).
 CLAUDE_ROOT = configured_path("CLAUDE_CONFIG_HOME", USER_HOME / ".claude")
 SKILLS_DIR = CLAUDE_ROOT / "skills"
-COMMANDS_DIR = CLAUDE_ROOT / "commands"
-AGENTS_DIR = CLAUDE_ROOT / "agents"
 CODEX_ROOT = configured_path("AGENTS_HOME", USER_HOME / ".agents")
 CODEX_SKILLS_DIR = CODEX_ROOT / "skills"
 CODEX_CONFIG_ROOT = configured_path("CODEX_CONFIG_HOME", USER_HOME / ".codex")
@@ -85,10 +81,6 @@ OUR_SKILLS = [
 PROJECT_SKILLS: dict[str, tuple[str, ...]] = {
     "context-engineering": ("agent-instructions",),
 }
-# Exact, managed generated artifacts scheduled for retirement across runtimes. Deliberately
-# name allowlists so synchronization prunes only named SKILL.md files, never arbitrary user skills.
-RETIRED_PROJECT_SKILLS: dict[str, tuple[str, ...]] = {}
-RETIRED_GENERATED_SKILLS: frozenset[str] = frozenset()
 # The human-facing system map. Its inventory tables (skills/procedures) are regenerated from
 # the tracked repository between these markers so the counts stay accurate on every machine;
 # all prose OUTSIDE the markers is hand-written and left untouched.
@@ -99,12 +91,8 @@ GUIDE_MARKERS = ("skills", "procedures")
 WRAPPER_MAX_CHARS = 500
 
 
-# Temporary reconciliation/worktree directories are not projects. Explicitly archived
-# prototypes stay in the workspace backup but do not receive active-project wrappers or
-# hooks. Every other visible scratch directory must carry the standard AGENTS.md chain,
-# including documentation-only repositories such as xr-glasses-dev-guide.
+# Temporary reconciliation/worktree directories are not active projects.
 SKIP_PREFIXES = ("_presync", "_reconcile", "_redeploy", "localwip", "reconcile-backup")
-SKIP_PROJECT_NAMES = frozenset({"demo_sandbox"})
 
 
 def is_worktree_path(p: Path) -> bool:
@@ -163,9 +151,9 @@ def project_dirs() -> list[Path]:
     alone is not a project signal. The instruction repository is handled separately by main().
     """
     out: list[Path] = []
-    if not SCRATCH.is_dir():
+    if not PROJECT_ROOT.is_dir():
         return out
-    for child in sorted(SCRATCH.iterdir()):
+    for child in sorted(PROJECT_ROOT.iterdir()):
         if (
             not child.is_dir()
             or not (child / ".git").is_dir()
@@ -173,11 +161,7 @@ def project_dirs() -> list[Path]:
             or child.resolve() == ROOT_REPO.resolve()
         ):
             continue
-        if (
-            child.name.startswith(SKIP_PREFIXES)
-            or child.name in SKIP_PROJECT_NAMES
-            or is_linked_git_worktree(child)
-        ):
+        if child.name.startswith(SKIP_PREFIXES) or is_linked_git_worktree(child):
             continue
         out.append(child)
     return out
@@ -546,7 +530,7 @@ def materialize_claude_artifacts(dry: bool) -> list[str]:
         for n in OUR_SKILLS
         if not (PROCEDURES_DIR / f"{n}.md").exists()
     ]
-    return actions + materialize_retired_skill_artifacts("claude", dry)
+    return actions
 
 
 def materialize_codex_skill_artifacts(dry: bool) -> list[str]:
@@ -561,7 +545,7 @@ def materialize_codex_skill_artifacts(dry: bool) -> list[str]:
         if not dry:
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_bytes(data)
-    return actions + materialize_retired_skill_artifacts("codex", dry)
+    return actions
 
 
 def materialize_antigravity_skill_artifacts(dry: bool) -> list[str]:
@@ -591,109 +575,7 @@ def materialize_antigravity_skill_artifacts(dry: bool) -> list[str]:
         if not dry:
             ANTIGRAVITY_SKILLS_CONFIG.parent.mkdir(parents=True, exist_ok=True)
             ANTIGRAVITY_SKILLS_CONFIG.write_bytes(config)
-    return actions + materialize_retired_skill_artifacts("antigravity", dry)
-
-
-def _skill_roots() -> dict[str, Path]:
-    return {
-        "claude": SKILLS_DIR,
-        "codex": CODEX_SKILLS_DIR,
-        "antigravity": ANTIGRAVITY_SKILLS_DIR,
-    }
-
-
-def retired_skill_symlinks(runtime: str) -> tuple[Path, ...]:
-    """Return retired skill entries that are symlinks (unlink the link, never traverse it)."""
-    roots = _skill_roots()
-    if runtime not in roots:
-        raise ValueError(f"unknown generated-skill runtime: {runtime}")
-    return tuple(
-        roots[runtime] / name
-        for name in sorted(RETIRED_GENERATED_SKILLS)
-        if (roots[runtime] / name).is_symlink()
-    )
-
-
-def retired_skill_artifact_paths(runtime: str) -> tuple[Path, ...]:
-    """Return the exact generated files a retirement is allowed to prune."""
-    roots = _skill_roots()
-    if runtime not in roots:
-        raise ValueError(f"unknown generated-skill runtime: {runtime}")
-    paths = [
-        roots[runtime] / name / "SKILL.md"
-        for name in sorted(RETIRED_GENERATED_SKILLS)
-        if not (roots[runtime] / name).is_symlink()
-    ]
-    if runtime in ("claude", "codex"):
-        subdir = ".claude" if runtime == "claude" else ".agents"
-        for name, projects in sorted(RETIRED_PROJECT_SKILLS.items()):
-            for project in projects:
-                if (PROJECT_ROOT / project).is_dir():
-                    skill_dir = PROJECT_ROOT / project / subdir / "skills" / name
-                    if not skill_dir.is_symlink():
-                        paths.append(skill_dir / "SKILL.md")
-    return tuple(paths)
-
-
-def retired_empty_skill_dirs(runtime: str) -> tuple[Path, ...]:
-    """Return retired skill directories that are already empty and safe to rmdir."""
-    roots = _skill_roots()
-    if runtime not in roots:
-        raise ValueError(f"unknown generated-skill runtime: {runtime}")
-    dirs: list[Path] = []
-    for name in sorted(RETIRED_GENERATED_SKILLS):
-        d = roots[runtime] / name
-        if d.is_dir() and not d.is_symlink() and not any(d.iterdir()):
-            dirs.append(d)
-    if runtime in ("claude", "codex"):
-        subdir = ".claude" if runtime == "claude" else ".agents"
-        for name, projects in sorted(RETIRED_PROJECT_SKILLS.items()):
-            for project in projects:
-                d = PROJECT_ROOT / project / subdir / "skills" / name
-                if d.is_dir() and not d.is_symlink() and not any(d.iterdir()):
-                    dirs.append(d)
-    return tuple(dirs)
-
-
-def materialize_retired_skill_artifacts(runtime: str, dry: bool) -> list[str]:
-    """Prune only exact managed retired SKILL.md targets during synchronization."""
-    actions: list[str] = []
-    for link in retired_skill_symlinks(runtime):
-        actions.append(f"unlink retired symlink {link}")
-        if not dry:
-            link.unlink()
-    for path in retired_skill_artifact_paths(runtime):
-        if not path.exists():
-            continue
-        actions.append(f"remove retired {path}")
-        if not dry:
-            if not path.is_file():
-                raise RuntimeError(f"retired generated target is not a file: {path}")
-            path.unlink()
-            if not any(path.parent.iterdir()):
-                path.parent.rmdir()
-    for d in retired_empty_skill_dirs(runtime):
-        actions.append(f"remove empty retired dir {d}")
-        if not dry and d.is_dir() and not d.is_symlink() and not any(d.iterdir()):
-            d.rmdir()
     return actions
-
-
-def detect_retired_skill_artifact_drift(runtime: str) -> list[str]:
-    findings = [
-        f"{link}: RETIRED skill symlink still present — run sync to unlink"
-        for link in retired_skill_symlinks(runtime)
-    ]
-    findings += [
-        f"{path}: RETIRED generated artifact still present — run sync to prune exact target"
-        for path in retired_skill_artifact_paths(runtime)
-        if path.exists()
-    ]
-    findings += [
-        f"{d}: RETIRED empty skill dir still present — run sync to prune"
-        for d in retired_empty_skill_dirs(runtime)
-    ]
-    return findings
 
 
 def _norm(s: str) -> str:
@@ -703,8 +585,8 @@ def _norm(s: str) -> str:
 
 
 def detect_artifact_drift() -> list[str]:
-    """A generated Claude artifact was hand-edited away from its procedures/ source, is missing, or is
-    an orphan (a generated agent that is no longer produced). Edit the procedure, not the generated copy."""
+    """A generated Claude artifact was hand-edited away from its procedures/ source or is missing.
+    Edit the procedure, not the generated copy."""
     arts = build_claude_artifacts()
     drift: list[str] = []
     for path, expected in arts.items():
@@ -719,16 +601,7 @@ def detect_artifact_drift() -> list[str]:
                 f"{rel_claude(path)}: diverged from its procedures/ source (hand-edited?) — "
                 f"sync OVERWRITES it; edit the canonical procedures/ file, not the Claude copy"
             )
-    # Orphan check on the agent fleet only — the whole agents/ dir is ours (the fleet). (Skills are
-    # left alone: the user may keep personal Claude-only skills under skills/ that we don't generate.)
-    if AGENTS_DIR.exists():
-        for p in sorted(AGENTS_DIR.glob("*.md")):
-            if p not in arts:
-                drift.append(
-                    f"{rel_claude(p)}: ORPHAN (agents are no longer generated) — "
-                    f"delete the agent"
-                )
-    return drift + detect_retired_skill_artifact_drift("claude")
+    return drift
 
 
 def detect_codex_skill_drift() -> list[str]:
@@ -746,7 +619,7 @@ def detect_codex_skill_drift() -> list[str]:
                 f"{rel_codex(path)}: diverged from its procedures/ source — "
                 "sync OVERWRITES it; edit the canonical procedure"
             )
-    return drift + detect_retired_skill_artifact_drift("codex")
+    return drift
 
 
 def detect_antigravity_skill_drift() -> list[str]:
@@ -765,23 +638,7 @@ def detect_antigravity_skill_drift() -> list[str]:
         drift.append(
             f"Antigravity skill configuration drift: {ANTIGRAVITY_SKILLS_CONFIG}"
         )
-    return drift + detect_retired_skill_artifact_drift("antigravity")
-
-
-def detect_command_orphans(
-    commands_dir: Path = COMMANDS_DIR, codex_skills_dir: Path = CODEX_SKILLS_DIR
-) -> list[str]:
-    findings: list[str] = []
-    if commands_dir.exists():
-        for path in sorted(commands_dir.glob("*.md")):
-            findings.append(f"{path}: ORPHAN command with no canonical command source")
-    if codex_skills_dir.exists():
-        for path in sorted(codex_skills_dir.glob("source-command-*")):
-            if path.is_dir():
-                findings.append(
-                    f"{path}: ORPHAN source-command skill with no canonical command source"
-                )
-    return findings
+    return drift
 
 
 def detect_doc_path_drift() -> list[str]:
@@ -894,13 +751,6 @@ def detect_semantic_drift(
             findings.append(
                 f"{path}: reverses canonical direction; procedures generate runtime artifacts"
             )
-        if re.search(
-            r"\bno\s+`?DEFINITIONS\.md`?\s+(?:yet|exists)", text, re.IGNORECASE
-        ):
-            if (path.parent / "DEFINITIONS.md").exists():
-                findings.append(
-                    f"{path}: claims no DEFINITIONS.md exists, but the file is present"
-                )
         for heading in re.findall(r"\[\[root:([^\]]+)\]\]", text):
             if heading.strip().casefold() not in root_headings:
                 findings.append(f"{path}: missing root heading reference {heading!r}")
@@ -1189,7 +1039,6 @@ def main() -> None:
         **build_antigravity_skill_artifacts(),
     })
     drift += detect_hook_capability_drift()
-    drift += detect_command_orphans()
     if machine_inventory:
         drift += detect_semantic_drift()
     else:
