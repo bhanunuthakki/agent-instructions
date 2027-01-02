@@ -14,7 +14,7 @@ The root agent owns user intent, decomposition, synthesis, authority decisions, 
 - Never give a reviewer the implementer's rationale. Give an `/arena` candidate the task requirements, but never the scoring rubric.
 - Before a nontrivial fan-out, ask one short user question first if the answer could materially change scope, spend, or rework (this is a cost check, not a universal receipt or another rigor tier).
 - Cross-service headless delegation uses subscription CLIs through [`packages/fleetllm`](../packages/fleetllm) (`fleetllm.agy_cli`, `fleetllm.claude_cli`) rather than unapproved metered APIs.
-- Treat unexplained checkout edits as intentional; stage explicit allowlists. Treat an auto-reconnecting browser or remote-control session as an owned mutable resource requiring verified release before handoff.
+- Treat an auto-reconnecting browser or remote-control session as an owned mutable resource requiring verified release before handoff.
 - After two equivalent failures from the same tool or mechanism, change approach or surface the blocker; never repeat an unchanged attempt.
 
 ## Independent review
@@ -25,7 +25,6 @@ For high-risk, subjective, or comparative work, spawn a fresh reviewer context w
 
 - **`/arena`:** run 2–3 parallel candidates in isolated worktrees on an identical prompt with the grading rubric withheld; optionally cross-judge blind (`A`/`B`/`C`), then inspect all diffs at the root and graft the best mechanisms before cleanup.
 - **`/swarm`:** declare disjoint slices or race mode (`first pass` / `rank all` / `best-of`) and pin the exact commit SHA before dispatch; keep ≤3 concurrent workers unless authorized.
-- **`/show-me-your-work`:** maintain a scratch append-only `decision.tsv` (`ts`, `phase`, `decision`, `why`, `evidence`, `result`) for long autonomous or multi-phase runs; remove at cleanup unless asked to commit.
 - **`/ketchup`:** summarize what changed since the owner's last message in under 100 words of plain language, plus every open decision with options, risk, and recommendation.
 
 ## Shared quota and completion
