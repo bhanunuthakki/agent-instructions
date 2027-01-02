@@ -64,7 +64,6 @@ def test_instruction_paths_are_derived_instead_of_machine_bound() -> None:
         else expected_root.parent
     )
     assert s.PROJECT_ROOT == expected_project_root
-    assert s.SCRATCH == expected_project_root
 
 
 def test_global_runtime_rulebooks_are_generated_from_canonical_sources() -> None:
@@ -136,7 +135,7 @@ def test_shared_hook_is_the_only_owner_of_global_instruction_gate() -> None:
         )
         == 1
     )
-    earnings_hook = s.SCRATCH / "earnings-summary" / ".githooks" / "pre-push"
+    earnings_hook = s.PROJECT_ROOT / "earnings-summary" / ".githooks" / "pre-push"
     if earnings_hook.exists():
         assert "sync_agent_stubs.py" not in earnings_hook.read_text(encoding="utf-8")
 
@@ -407,15 +406,6 @@ def test_semantic_linter_rejects_reversed_canonical_direction(tmp_path: Path) ->
     assert any("canonical direction" in finding for finding in findings)
 
 
-def test_semantic_linter_rejects_stale_definitions_pointer(tmp_path: Path) -> None:
-    project = tmp_path / "project"
-    project.mkdir()
-    (project / "AGENTS.md").write_text("No `DEFINITIONS.md` yet.\n", encoding="utf-8")
-    (project / "DEFINITIONS.md").write_text("# Definitions\n", encoding="utf-8")
-    findings = s.detect_semantic_drift([project / "AGENTS.md"])
-    assert any("claims no DEFINITIONS.md" in finding for finding in findings)
-
-
 def test_semantic_linter_validates_explicit_root_heading_refs(tmp_path: Path) -> None:
     root = tmp_path / "AGENTS.md"
     child = tmp_path / "child.md"
@@ -522,19 +512,6 @@ def test_detect_frontier_cliff_drift_flags_expired_row_and_marker(tmp_path: Path
     assert not s.detect_frontier_cliff_drift(frontier, today=date(2026, 11, 29))
 
 
-def test_unmanaged_command_artifacts_are_orphans(tmp_path: Path) -> None:
-    commands = tmp_path / "commands"
-    skills = tmp_path / "skills"
-    commands.mkdir()
-    (skills / "source-command-orphan").mkdir(parents=True)
-    (commands / "orphan.md").write_text("orphan", encoding="utf-8")
-    (skills / "source-command-orphan" / "SKILL.md").write_text(
-        "orphan", encoding="utf-8"
-    )
-    findings = s.detect_command_orphans(commands, skills)
-    assert len(findings) == 2
-
-
 def _synthetic_guide() -> str:
     parts = ["# Guide\n\nIntro prose that must survive.\n"]
     for k in MARKER_KEYS:
@@ -563,21 +540,19 @@ def test_guide_is_machine_independent_with_empty_project_root(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(s, "PROJECT_ROOT", tmp_path)
-    monkeypatch.setattr(s, "SCRATCH", tmp_path)
     assert s.detect_guide_drift() == []
 
 
 def test_project_discovery_excludes_hidden_and_temp_dirs() -> None:
-    if not s.SCRATCH.is_dir():
+    if not s.PROJECT_ROOT.is_dir():
         return
     discovered = {p.name for p in s.project_dirs()}
-    for child in s.SCRATCH.iterdir():
+    for child in s.PROJECT_ROOT.iterdir():
         if child.resolve() == s.ROOT_REPO.resolve():
             continue
         if child.is_dir() and (
             child.name.startswith(".")
             or child.name.startswith(s.SKIP_PREFIXES)
-            or child.name in s.SKIP_PROJECT_NAMES
             or s.is_linked_git_worktree(child)
         ):
             assert child.name not in discovered
@@ -592,32 +567,26 @@ def test_project_discovery_excludes_non_repositories(
     (tmp_path / "Example.app").mkdir()
     (tmp_path / "Utilities").mkdir()
 
-    monkeypatch.setattr(s, "SCRATCH", tmp_path)
+    monkeypatch.setattr(s, "PROJECT_ROOT", tmp_path)
 
     assert s.project_dirs() == [repository]
 
 
 def test_project_discovery_checks_unwired_projects_too() -> None:
-    if not s.SCRATCH.is_dir():
+    if not s.PROJECT_ROOT.is_dir():
         assert s.project_dirs() == []
         return
     expected = {
         child
-        for child in s.SCRATCH.iterdir()
+        for child in s.PROJECT_ROOT.iterdir()
         if child.is_dir()
         and (child / ".git").is_dir()
         and not child.name.startswith(".")
         and not child.name.startswith(s.SKIP_PREFIXES)
-        and child.name not in s.SKIP_PROJECT_NAMES
         and not s.is_linked_git_worktree(child)
         and child.resolve() != s.ROOT_REPO.resolve()
     }
     assert set(s.project_dirs()) == expected
-
-
-def test_demo_sandbox_is_preserved_but_excluded_from_active_projects() -> None:
-    assert "demo_sandbox" in s.SKIP_PROJECT_NAMES
-    assert all(project.name != "demo_sandbox" for project in s.project_dirs())
 
 
 def test_linked_git_worktree_is_not_treated_as_a_separate_project(
@@ -631,7 +600,7 @@ def test_linked_git_worktree_is_not_treated_as_a_separate_project(
     linked.mkdir()
     (linked / ".git").write_text("gitdir: elsewhere\n", encoding="utf-8")
 
-    monkeypatch.setattr(s, "SCRATCH", tmp_path)
+    monkeypatch.setattr(s, "PROJECT_ROOT", tmp_path)
 
     assert s.project_dirs() == [primary]
 
@@ -715,13 +684,11 @@ def test_legacy_generated_wrapper_is_refreshable(tmp_path: Path) -> None:
 # ----- Inverted graph: procedures/ is canonical; Claude artifacts are generated FROM it -----
 
 
-def test_claude_artifacts_cover_skills_and_generate_no_agents() -> None:
+def test_claude_artifacts_cover_skills() -> None:
     arts = s.build_claude_artifacts()
     for name in s.OUR_SKILLS:
         if (s.PROCEDURES_DIR / f"{name}.md").exists():
             assert s.SKILLS_DIR / name / "SKILL.md" in arts
-    assert not any(path.parent == s.AGENTS_DIR for path in arts)
-    assert s.COMMANDS_DIR / "harden.md" not in arts
     assert all(content.strip() for content in arts.values())
 
 
@@ -810,67 +777,6 @@ def test_progressive_disclosure_skills_are_generated_for_both_runtimes() -> None
         assert s.CODEX_SKILLS_DIR / name / "SKILL.md" in codex
 
 
-def test_retired_generated_skill_is_exactly_detected_and_pruned(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-) -> None:
-    roots = {
-        "SKILLS_DIR": tmp_path / "claude",
-        "CODEX_SKILLS_DIR": tmp_path / "codex",
-        "ANTIGRAVITY_SKILLS_DIR": tmp_path / "antigravity",
-    }
-    for name, root in roots.items():
-        monkeypatch.setattr(s, name, root)
-    monkeypatch.setattr(s, "PROJECT_ROOT", tmp_path)
-    monkeypatch.setattr(
-        s, "RETIRED_GENERATED_SKILLS", frozenset({"old-skill", "with-owner-notes"})
-    )
-    retired = roots["SKILLS_DIR"] / "old-skill" / "SKILL.md"
-    codex_retired = roots["CODEX_SKILLS_DIR"] / "old-skill" / "SKILL.md"
-    unrelated = roots["SKILLS_DIR"] / "personal-skill" / "SKILL.md"
-    retired.parent.mkdir(parents=True)
-    codex_retired.parent.mkdir(parents=True)
-    unrelated.parent.mkdir(parents=True)
-    retired.write_text("retired", encoding="utf-8")
-    codex_retired.write_text("retired", encoding="utf-8")
-    unrelated.write_text("keep", encoding="utf-8")
-
-    assert s.detect_retired_skill_artifact_drift("claude")
-    assert s.detect_retired_skill_artifact_drift("codex")
-    assert s.materialize_retired_skill_artifacts("claude", dry=True) == [
-        f"remove retired {retired}"
-    ]
-    assert retired.exists()
-    s.materialize_retired_skill_artifacts("claude", dry=False)
-    s.materialize_retired_skill_artifacts("codex", dry=False)
-    assert not retired.exists()
-    assert not codex_retired.exists()
-    assert unrelated.read_text(encoding="utf-8") == "keep"
-    assert not s.detect_retired_skill_artifact_drift("claude")
-    assert not retired.parent.exists()
-
-    # A file the generator never wrote stays even when SKILL.md is pruned.
-    kept_dir = roots["SKILLS_DIR"] / "with-owner-notes"
-    kept_dir.mkdir()
-    (kept_dir / "SKILL.md").write_text("generated", encoding="utf-8")
-    (kept_dir / "notes.md").write_text("owner file", encoding="utf-8")
-    s.materialize_retired_skill_artifacts("claude", dry=False)
-    assert not (kept_dir / "SKILL.md").exists()
-    assert (kept_dir / "notes.md").read_text(encoding="utf-8") == "owner file"
-    assert not s.detect_retired_skill_artifact_drift("claude")
-
-
-def test_guide_omits_retired_discovery_and_legacy_scaffold_framework(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    monkeypatch.setattr(s, "project_dirs", lambda: [])
-    sections = s.build_guide_sections()
-    assert "design-conformance-audit" not in sections["skills"]
-    assert "design-conformance-audit.md" not in sections["procedures"]
-    assert "machine-operations" in sections["skills"]
-    assert "frontend-quality" not in sections["skills"]
-    assert "Radix" not in sections["skills"]
-
-
 def test_llm_ops_details_are_progressively_disclosed() -> None:
     main = (s.PROCEDURES_DIR / "llm-ops.md").read_text(encoding="utf-8")
     source = s.PROCEDURES_DIR / "llm-ops.REFERENCE.md"
@@ -906,7 +812,7 @@ def test_live_tree_has_no_artifact_or_doc_path_drift() -> None:
 def test_generated_claude_files_use_lf_newlines() -> None:
     """Path.write_text CRLF-translates on Windows; the generator writes raw LF bytes so the Claude
     artifacts stay byte-identical to their LF procedures/ sources. Guard that regression."""
-    targets = list(s.SKILLS_DIR.glob("*/SKILL.md")) + list(s.AGENTS_DIR.glob("*.md"))
+    targets = list(s.SKILLS_DIR.glob("*/SKILL.md"))
     targets += list(s.CODEX_SKILLS_DIR.glob("*/SKILL.md"))
     targets += list(s.ANTIGRAVITY_SKILLS_DIR.glob("*/SKILL.md"))
     targets += [

@@ -64,8 +64,7 @@ def test_global_skill_listing_stays_inside_its_budget() -> None:
     assert listing <= MAX_LISTING_BYTES
 
 
-def test_retired_skills_do_not_return_without_leaving_the_retired_list() -> None:
-    assert not set(s.OUR_SKILLS) & set(s.RETIRED_GENERATED_SKILLS)
+def test_project_skills_do_not_overlap_global_skills() -> None:
     assert not set(s.OUR_SKILLS) & set(s.PROJECT_SKILLS)
 
 

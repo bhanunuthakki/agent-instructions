@@ -5,7 +5,7 @@ description: Audit or rewrite AGENTS.md, CLAUDE.md, GEMINI.md, prompts, skills, 
 
 # Context engineering
 
-Bias toward removal and simplification. Frontier reasoning models perform best with concise negative constraints and non-inferable local gotchas; aspirational prose, recoverable codebase tours, and multi-layer process rules inflate cost. Read [context-engineering.REFERENCE.md](context-engineering.REFERENCE.md) when model-specific API gotchas or `unslop` prose rules apply.
+Bias toward removal and simplification. Frontier reasoning models perform best with concise negative constraints and non-inferable local gotchas; aspirational prose, recoverable codebase tours, and multi-layer process rules inflate cost. Active model API gotchas live in [llm-ops.REFERENCE.md](llm-ops.REFERENCE.md).
 
 ## Audit and placement
 

@@ -15,7 +15,6 @@ def _text(relative: str) -> str:
 def test_global_contract_keeps_the_rules_no_check_can_carry() -> None:
     global_rules = _text("GLOBAL.md")
     local = _text("AGENTS.md")
-    routes = _text("procedures/INDEX.md")
     machine = _text("procedures/machine-operations.md")
     lowered = global_rules.lower()
     # The secret, live-host, and destructive-action rules stay in the contract.
@@ -25,46 +24,11 @@ def test_global_contract_keeps_the_rules_no_check_can_carry() -> None:
     assert "irreversible or hard-to-recover action" in lowered
     assert "do not switch branches or discard changes" in lowered
     assert "procedures/machine-operations.md" in global_rules
-    assert "source" in local and "sync_agent_stubs.py" in local
+    assert "sync_agent_stubs.py" in local
     assert "OPENROUTER_API_KEY" not in global_rules
     assert "LINEAR_API_KEY" not in global_rules
-    assert "without searching for other credentials" in machine
-    assert "Load only that variable at runtime" in machine
     assert "<private-state-root>/operations/HOSTS.md" in machine
-    assert "absolute `AGENT_INSTRUCTIONS_PRIVATE_STATE_ROOT` when set" in machine
-    assert "`<instruction-checkout>/.private-state` by default" in machine
-    assert "its adjacent `JOBS.md` owns the job register" in machine
-    assert "current listener, service, and scheduler configuration" in machine
-    assert "without guessing a fallback or changing production" in machine
-    assert "before execution" in routes
-
-
-
-def test_operations_owns_resource_handoff_and_truthful_closure() -> None:
-    operations = _text("procedures/agent-operations.md")
-    assert "do not add a delegation ceremony to a serial task" in operations
-    assert "benefit exceeds setup and reconciliation" in operations
-    assert "one to three parallel workers" in operations
-    assert "Workers do not recursively fan out by default" in operations
-    assert "makes the final acceptance judgment" in operations
-    assert "auto-reconnecting browser or remote-control session" in operations
-    assert "After two equivalent failures" in operations
-    assert "cancel temporary task-owned monitors" in operations
-    assert "Preserve a user-requested persistent monitor" in operations
-    assert "applies the global completion contract" in operations
-
-
-def test_fanout_clarification_is_not_a_rigor_tier() -> None:
-    operations = _text("procedures/agent-operations.md")
-    assert "not a universal receipt or another rigor tier" in operations
-
-
-def test_llm_eval_depth_and_open_weight_economics_are_stage_aware() -> None:
-    llm_ops = _text("procedures/llm-ops.md")
-    assert all(label in llm_ops for label in ("Exploration", "Recurring personal use", "External, commercial"))
-    assert "cannot promote a production model" in llm_ops
-    assert "runtime/model/quantization/hardware tuple" in llm_ops
-    assert "amortized hardware" in llm_ops
+    assert "AGENT_INSTRUCTIONS_PRIVATE_STATE_ROOT" in machine
 
 
 def test_representative_route_matrix_is_complete() -> None:

@@ -20,15 +20,9 @@ Run `python3 snippets/sync_agent_stubs.py` from the canonical checkout to regene
 
 Keep the source checkout outside runtime configuration directories (for example, not directly inside `~/.gemini`). Sync refuses to overwrite a tracked source file.
 
-## Procedure-routing check
+## Evaluations
 
-Run the offline routing discriminability corpus with:
-
-```shell
-python3 snippets/procedure_routing_eval.py
-```
-
-The report writes to `.tmp/procedure_routing_eval.json`. It checks whether the shared contract and catalog distinguish procedure boundaries; it does not prove live runtime invocation.
+See [evals/agent_system/README.md](evals/agent_system/README.md) for the offline instruction-outcome corpus and global-layer ablation protocol.
 
 ## Private operational state
 
