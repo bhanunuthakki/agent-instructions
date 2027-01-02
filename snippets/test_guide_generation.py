@@ -692,22 +692,6 @@ def test_claude_artifacts_cover_skills() -> None:
     assert all(content.strip() for content in arts.values())
 
 
-def test_context_engineering_requires_dispositions_and_representative_routes() -> None:
-    procedure = (s.PROCEDURES_DIR / "context-engineering.md").read_text(
-        encoding="utf-8"
-    )
-    for disposition in ("keep", "move", "merge", "replace", "delete"):
-        assert f"**{disposition}**" in procedure
-    for route in (
-        "simple change",
-        "material feature",
-        "frontend change",
-        "high-risk operation",
-    ):
-        assert route in procedure
-    assert "every relative reference is reachable" in procedure
-
-
 def test_claude_artifacts_preserve_source_body_and_link_owners() -> None:
     """The inversion's core invariant: a generated Claude artifact is byte-for-byte its procedures/
     source (only the directory layout is remapped). This is what makes the round-trip lossless."""

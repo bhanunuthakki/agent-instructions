@@ -76,11 +76,6 @@ OUR_SKILLS = [
     "llm-ops",
     "machine-operations",
 ]
-# Skills that one project uses. The procedure stays canonical here; the generated copy goes to
-# that project's `.claude/skills/` and `.agents/skills/`, not to any global root.
-PROJECT_SKILLS: dict[str, tuple[str, ...]] = {
-    "context-engineering": ("agent-instructions",),
-}
 # The human-facing system map. Its inventory tables (skills/procedures) are regenerated from
 # the tracked repository between these markers so the counts stay accurate on every machine;
 # all prose OUTSIDE the markers is hand-written and left untouched.
@@ -285,23 +280,6 @@ def build_claude_artifacts() -> dict[Path, str]:
             content = skill_source_text(sib, name)
             out[SKILLS_DIR / name / sib.name] = content
 
-    # Project skills: the same rendering, written only where the project checkout exists.
-    for name, projects in PROJECT_SKILLS.items():
-        proc = PROCEDURES_DIR / f"{name}.md"
-        for project in projects:
-            proj_dir = (
-                ROOT_REPO
-                if project == "agent-instructions"
-                and not (PROJECT_ROOT / project).is_dir()
-                else PROJECT_ROOT / project
-            )
-            if not proc.exists() or not proj_dir.is_dir():
-                continue
-            target = proj_dir / ".claude" / "skills" / name
-            out[target / "SKILL.md"] = skill_source_text(proc, name)
-            for sib in sorted(PROCEDURES_DIR.glob(f"{name}.*.md")):
-                out[target / sib.name] = skill_source_text(sib, name)
-
     return out
 
 
@@ -316,21 +294,6 @@ def build_codex_skill_artifacts() -> dict[Path, str]:
         for sibling in sorted(PROCEDURES_DIR.glob(f"{name}.*.md")):
             content = skill_source_text(sibling, name)
             out[CODEX_SKILLS_DIR / name / sibling.name] = content
-    for name, projects in PROJECT_SKILLS.items():
-        proc = PROCEDURES_DIR / f"{name}.md"
-        for project in projects:
-            proj_dir = (
-                ROOT_REPO
-                if project == "agent-instructions"
-                and not (PROJECT_ROOT / project).is_dir()
-                else PROJECT_ROOT / project
-            )
-            if not proc.exists() or not proj_dir.is_dir():
-                continue
-            target = proj_dir / ".agents" / "skills" / name
-            out[target / "SKILL.md"] = skill_source_text(proc, name)
-            for sibling in sorted(PROCEDURES_DIR.glob(f"{name}.*.md")):
-                out[target / sibling.name] = skill_source_text(sibling, name)
     return out
 
 

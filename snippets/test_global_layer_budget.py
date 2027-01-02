@@ -64,19 +64,12 @@ def test_global_skill_listing_stays_inside_its_budget() -> None:
     assert listing <= MAX_LISTING_BYTES
 
 
-def test_project_skills_do_not_overlap_global_skills() -> None:
-    assert not set(s.OUR_SKILLS) & set(s.PROJECT_SKILLS)
-
-
-def test_project_skill_is_generated_only_into_its_project(tmp_path, monkeypatch) -> None:
-    monkeypatch.setattr(s, "PROJECT_ROOT", tmp_path)
-    monkeypatch.setattr(s, "SKILLS_DIR", tmp_path / "global-skills")
-    monkeypatch.setattr(s, "PROJECT_SKILLS", {"context-engineering": ("alpha", "absent")})
-    (tmp_path / "alpha").mkdir()
-
-    artifacts = s.build_claude_artifacts()
-
-    target = tmp_path / "alpha" / ".claude" / "skills" / "context-engineering" / "SKILL.md"
-    assert artifacts[target].startswith("---\nname: context-engineering\n")
-    assert not any("absent" in path.parts for path in artifacts)
-    assert tmp_path / "global-skills" / "context-engineering" / "SKILL.md" not in artifacts
+def test_repo_local_elemental_skills_exist_and_stay_outside_global_skills() -> None:
+    expected = ("design-principles", "project-goals", "empirical-research")
+    assert not set(s.OUR_SKILLS) & set(expected)
+    for name in expected:
+        skill = ROOT / ".agents" / "skills" / name / "SKILL.md"
+        assert skill.is_file(), name
+        meta = s.parse_frontmatter(skill.read_text(encoding="utf-8"))
+        assert meta.get("name") == name
+        assert meta.get("description")
