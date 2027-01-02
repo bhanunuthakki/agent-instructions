@@ -694,15 +694,6 @@ def run_evaluation(
     }
 
 
-def _codex_call(prompt: str, *, model: str, reasoning_effort: str) -> ModelResult:
-    from codex_cli import ReasoningEffort, call_codex_with_usage
-
-    result = call_codex_with_usage(
-        prompt, model=model, reasoning_effort=cast(ReasoningEffort, reasoning_effort)
-    )
-    return ModelResult(result.text, Usage(**asdict(result.usage)))
-
-
 def _fleet_transport(name: str) -> ModuleType:
     """Import a fleetllm transport, preferring the in-repo source."""
     src = str(FLEETLLM_SRC)
@@ -717,9 +708,6 @@ def _dispatch_call(
     """Route one eval call to the subscription transport that serves the model family."""
     if reasoning_effort is None:
         reasoning_effort = resolve_effort(model, policy=_ROUTING_POLICY)
-    if model.startswith("gpt-"):
-        # Codex requires a concrete effort; the other CLIs apply their own default for None.
-        return _codex_call(prompt, model=model, reasoning_effort=reasoning_effort or "medium")
     if model.startswith("claude-"):
         transport = _fleet_transport("claude_cli")
     elif model.startswith("gemini-"):

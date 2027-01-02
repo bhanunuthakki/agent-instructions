@@ -124,9 +124,6 @@ def test_dispatch_routes_fleet_models_to_their_subscription_transport(
     # Autospec binds the call to the real signature, so transport drift fails here.
     complete = create_autospec(transport.complete, return_value=completion)
     monkeypatch.setattr(transport, "complete", complete)
-    monkeypatch.setattr(
-        outcome, "_codex_call", lambda *_a, **_k: pytest.fail("wrong transport")
-    )
 
     result = outcome._dispatch_call("prompt", model=model, reasoning_effort=reasoning_effort)
 
@@ -135,31 +132,11 @@ def test_dispatch_routes_fleet_models_to_their_subscription_transport(
     assert result == outcome.ModelResult("answer", outcome.Usage(7, 0, 3, 0))
 
 
-@pytest.mark.parametrize(
-    ("reasoning_effort", "sent_effort"), [("high", "high"), (None, "medium")]
-)
-def test_dispatch_routes_gpt_models_to_codex(
-    monkeypatch, reasoning_effort, sent_effort
-) -> None:
-    expected = outcome.ModelResult("answer", outcome.Usage(1, 0, 1, 0))
-    calls: list[tuple[str, str, str]] = []
-
-    def fake_codex(prompt: str, *, model: str, reasoning_effort: str) -> outcome.ModelResult:
-        calls.append((prompt, model, reasoning_effort))
-        return expected
-
-    monkeypatch.setattr(outcome, "_codex_call", fake_codex)
-    result = outcome._dispatch_call(
-        "prompt", model="gpt-6.2-sol", reasoning_effort=reasoning_effort
-    )
-    assert result is expected
-    assert calls == [("prompt", "gpt-6.2-sol", sent_effort)]
-
-
-@pytest.mark.parametrize("model", ["llama-5", "claude", ""])
+@pytest.mark.parametrize("model", ["gpt-6.2-sol", "llama-5", "claude", ""])
 def test_dispatch_rejects_unknown_model_families(monkeypatch, model) -> None:
-    for name in ("_codex_call", "_fleet_transport"):
-        monkeypatch.setattr(outcome, name, lambda *_a, **_k: pytest.fail("must not dispatch"))
+    monkeypatch.setattr(
+        outcome, "_fleet_transport", lambda *_a, **_k: pytest.fail("must not dispatch")
+    )
     with pytest.raises(outcome.OutcomeEvalError, match="Unsupported model family"):
         outcome._dispatch_call("prompt", model=model, reasoning_effort="medium")
 
