@@ -13,14 +13,19 @@ from collections.abc import Mapping
 from dataclasses import asdict, dataclass
 from datetime import UTC, datetime
 from importlib import import_module
+from importlib.util import find_spec
 from pathlib import Path
 from types import ModuleType
 from typing import Protocol, cast
 
-from llm_policy import load_advisory_judge_route, load_policy, resolve_effort
-
 ROOT = Path(__file__).resolve().parents[1]
 FLEETLLM_SRC = ROOT / "packages" / "fleetllm" / "src"
+POLICY_PATH = ROOT / "config" / "llm_routing_policy.json"
+JUDGE_ROUTE_PATH = ROOT / "config" / "judge_route.json"
+if find_spec("fleetllm") is None and str(FLEETLLM_SRC) not in sys.path:
+    sys.path.insert(0, str(FLEETLLM_SRC))
+
+from fleetllm.policy import load_judge_route, load_policy, resolve_effort  # noqa: E402
 
 
 def _default_workspace_root() -> Path:
@@ -57,8 +62,8 @@ MIN_CASE_DIMENSION_SCORES = {
 }
 MAX_JUDGE_SCHEMA_REPAIRS = 1
 SCHEMA_VERSION = "1.4.0"
-_ROUTING_POLICY = load_policy()
-_ADVISORY_JUDGE_ROUTE = load_advisory_judge_route()
+_ROUTING_POLICY = load_policy(POLICY_PATH)
+_ADVISORY_JUDGE_ROUTE = load_judge_route(JUDGE_ROUTE_PATH, policy=_ROUTING_POLICY)
 DEFAULT_CANDIDATE_MODEL = _ROUTING_POLICY.driver_model
 CANDIDATE_REASONING_EFFORT = resolve_effort(DEFAULT_CANDIDATE_MODEL, policy=_ROUTING_POLICY)
 JUDGE_REASONING_EFFORT = _ADVISORY_JUDGE_ROUTE.reasoning_effort

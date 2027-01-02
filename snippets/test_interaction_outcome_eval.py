@@ -96,9 +96,11 @@ def test_corpus_is_valid_unique_and_binds_instruction_context() -> None:
 
 
 def test_default_judge_and_candidate_come_from_fleet_config() -> None:
-    from llm_policy import load_advisory_judge_route, load_policy
-    assert outcome.DEFAULT_JUDGE_MODEL == load_advisory_judge_route().model
-    assert outcome.DEFAULT_CANDIDATE_MODEL == load_policy().driver_model == "gemini-4-neon"
+    from fleetllm.policy import load_judge_route, load_policy
+
+    policy = load_policy(outcome.POLICY_PATH)
+    assert outcome.DEFAULT_JUDGE_MODEL == load_judge_route(outcome.JUDGE_ROUTE_PATH, policy=policy).model
+    assert outcome.DEFAULT_CANDIDATE_MODEL == policy.driver_model == "gemini-4-neon"
     assert outcome.CANDIDATE_REASONING_EFFORT == "high"
 
 
