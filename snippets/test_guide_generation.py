@@ -1,8 +1,4 @@
-"""Tests for the AGENTS_GUIDE.md self-update logic in sync_agent_stubs.py.
-
-Structural assertions only — never the exact prose of a generated table, which changes as
-skills/agents/projects come and go. We assert: the right sections exist, counts/names match the
-live filesystem, marker injection preserves surrounding prose, and re-rendering is idempotent.
+"""Tests for hook wiring, semantic linting, and runtime adapter sync in sync_agent_stubs.py.
 
 Run:  python -m pytest <local-project>/snippets/test_guide_generation.py
 """
@@ -28,9 +24,6 @@ import sync_agent_stubs as s  # noqa: E402
 def _body_without_link_targets(text: str) -> str:
     # Text and link labels stay source-owned; the independent graph test checks relocated targets.
     return s.MARKDOWN_LINK.sub(lambda match: match.group(1) + "TARGET" + match.group(3), text)
-
-
-MARKER_KEYS = ("skills", "procedures")
 
 
 def test_hook_probe_marks_project_as_safe_for_sandboxed_runtimes(
@@ -512,37 +505,6 @@ def test_detect_frontier_cliff_drift_flags_expired_row_and_marker(tmp_path: Path
     assert not s.detect_frontier_cliff_drift(frontier, today=date(2026, 11, 29))
 
 
-def _synthetic_guide() -> str:
-    parts = ["# Guide\n\nIntro prose that must survive.\n"]
-    for k in MARKER_KEYS:
-        parts.append(f"<!-- BEGIN:{k} -->\nSTALE PLACEHOLDER {k}\n<!-- END:{k} -->")
-    parts.append("\nClosing prose that must survive.\n")
-    return "\n".join(parts)
-
-
-def test_every_section_present_and_nonempty() -> None:
-    secs = s.build_guide_sections()
-    assert set(secs) == set(MARKER_KEYS)
-    for key, body in secs.items():
-        assert body.strip(), f"section {key!r} is empty"
-
-
-def test_skills_section_lists_every_canonical_skill() -> None:
-    body = s.build_guide_sections()["skills"]
-    present = [n for n in s.OUR_SKILLS if (s.PROCEDURES_DIR / f"{n}.md").exists()]
-    assert present, "expected at least one canonical skill"
-    for name in present:
-        assert name in body
-    assert str(len(present)) in body  # the count is rendered and truthful
-
-
-def test_guide_is_machine_independent_with_empty_project_root(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setattr(s, "PROJECT_ROOT", tmp_path)
-    assert s.detect_guide_drift() == []
-
-
 def test_project_discovery_excludes_hidden_and_temp_dirs() -> None:
     if not s.PROJECT_ROOT.is_dir():
         return
@@ -613,40 +575,12 @@ def test_missing_project_rulebook_is_reported(tmp_path: Path) -> None:
     assert any("AGENTS.md" in finding for finding in drift)
 
 
-def test_render_injects_and_preserves_prose() -> None:
-    rendered = s.render_guide(_synthetic_guide())
-    for key in MARKER_KEYS:
-        assert f"<!-- BEGIN:{key} -->" in rendered
-        assert f"<!-- END:{key} -->" in rendered
-        assert f"STALE PLACEHOLDER {key}" not in rendered
-    assert "Intro prose that must survive." in rendered
-    assert "Closing prose that must survive." in rendered
-
-
-def test_render_is_idempotent() -> None:
-    once = s.render_guide(_synthetic_guide())
-    twice = s.render_guide(once)
-    assert s._norm(once) == s._norm(twice)
-
-
-def test_missing_markers_raise() -> None:
-    with pytest.raises(ValueError):
-        s.render_guide("# A guide with no markers at all\n")
-
-
 def test_frontmatter_parses_description_with_colons() -> None:
     fm = s.parse_frontmatter(
         "---\nname: x\ndescription: Do a thing: then another. Use when y.\n---\nbody"
     )
     assert fm["name"] == "x"
     assert fm["description"].startswith("Do a thing: then another.")
-
-
-def test_first_sentence_truncates_long_text() -> None:
-    long = "word " * 100
-    out = s.first_sentence(long, cap=40)
-    assert len(out) <= 40
-    assert out.endswith("…")
 
 
 def test_artifacts_only_mode_skips_project_wiring() -> None:
@@ -657,13 +591,6 @@ def test_artifacts_only_mode_skips_machine_specific_inventory() -> None:
     assert not s.includes_machine_specific_inventory(
         ["sync_agent_stubs.py", "--artifacts-only"]
     )
-
-
-def test_artifacts_only_check_still_validates_tracked_human_guide() -> None:
-    assert s.includes_guide_validation(
-        ["sync_agent_stubs.py", "--check", "--artifacts-only"]
-    )
-    assert not s.includes_guide_validation(["sync_agent_stubs.py", "--artifacts-only"])
 
 
 def test_generated_project_wrappers_are_import_only() -> None:
@@ -799,11 +726,7 @@ def test_generated_claude_files_use_lf_newlines() -> None:
     targets = list(s.SKILLS_DIR.glob("*/SKILL.md"))
     targets += list(s.CODEX_SKILLS_DIR.glob("*/SKILL.md"))
     targets += list(s.ANTIGRAVITY_SKILLS_DIR.glob("*/SKILL.md"))
-    targets += [
-        p
-        for p in (s.GEMINI_MD, s.GUIDE_PATH)
-        if p.exists()
-    ]
+    targets += [p for p in (s.GEMINI_MD,) if p.exists()]
     assert targets, "expected generated Claude artifacts on disk"
     offenders = [str(p) for p in targets if b"\r" in p.read_bytes()]
     assert not offenders, (

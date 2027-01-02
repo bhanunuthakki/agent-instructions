@@ -8,7 +8,6 @@
 !/GLOBAL.md
 !/CLAUDE.md
 !/GEMINI.md
-!/AGENTS_GUIDE.md
 !/requirements-test.lock
 !/pytest.ini
 !/procedures/
@@ -32,7 +31,6 @@ snippets/test_backup_mac_workspace.py
 snippets/mcp_registry.json
 .private-state/
 /config/*
-!/config/common_modules.json
 !/config/judge_route.json
 !/config/llm_routing_policy.json
 !/evals/

@@ -11,10 +11,8 @@ For every git repo, point core.hooksPath at the shared githooks dir so the crede
 (pre-commit) and repository-owned validation composition (pre-push) fire for both CLIs.
 
 The procedures/ graph runs procedures -> runtime-native artifacts (see CANONICAL note below):
-regenerate the Claude skills and commands, Codex skills, and Antigravity
-skills FROM the canonical procedures/, keep GEMINI.md's routing marker compact, and regenerate the
-inventory tables inside AGENTS_GUIDE.md's
-<!-- BEGIN/END --> markers so the human map can never silently drift from the filesystem.
+regenerate the Claude skills, Codex skills, and Antigravity skills FROM the canonical
+procedures/ and keep global runtime rulebooks synchronized from GLOBAL.md.
 
 Run from the instruction clone via:
   python snippets/sync_agent_stubs.py [--dry-run | --check] [--artifacts-only]
@@ -76,11 +74,6 @@ OUR_SKILLS = [
     "llm-ops",
     "machine-operations",
 ]
-# The human-facing system map. Its inventory tables (skills/procedures) are regenerated from
-# the tracked repository between these markers so the counts stay accurate on every machine;
-# all prose OUTSIDE the markers is hand-written and left untouched.
-GUIDE_PATH = ROOT_REPO / "AGENTS_GUIDE.md"
-GUIDE_MARKERS = ("skills", "procedures")
 # A healthy project CLAUDE.md/GEMINI.md is a thin @import wrapper. More than this much prose
 # (beyond the title + import line) suggests a one-off leaked into the wrapper instead of the rulebook.
 WRAPPER_MAX_CHARS = 500
@@ -232,21 +225,6 @@ def parse_frontmatter(text: str) -> dict[str, str]:
         key, _, val = line.partition(":")
         fields[key.strip()] = val.strip().strip('"')
     return fields
-
-
-def first_sentence(desc: str, cap: int = 150) -> str:
-    """The lead sentence of a frontmatter description, capped — keeps generated tables scannable."""
-    desc = desc.strip()
-    cut = desc.find(". ")
-    if cut != -1:
-        desc = desc[: cut + 1]
-    if len(desc) > cap:
-        desc = desc[: cap - 1].rstrip() + "…"
-    return desc
-
-
-
-
 
 
 def skill_source_text(source: Path, skill_name: str) -> str:
@@ -639,7 +617,7 @@ def detect_hook_capability_drift() -> list[str]:
 
 
 def semantic_documents() -> list[Path]:
-    docs = [GLOBAL_MD, AGENTS_MD, GEMINI_MD, CLAUDE_MD, GUIDE_PATH]
+    docs = [GLOBAL_MD, AGENTS_MD, GEMINI_MD, CLAUDE_MD]
     docs.extend(sorted(PROCEDURES_DIR.rglob("*.md")))
     docs.extend(proj / "AGENTS.md" for proj in project_dirs())
     return [path for path in docs if path.exists()]
@@ -752,99 +730,6 @@ def detect_semantic_drift(
     return findings
 
 
-def _md_table(header: tuple[str, str], rows: list[tuple[str, str]]) -> str:
-    lines = [f"| {header[0]} | {header[1]} |", "|---|---|"]
-    lines += [f"| {left} | {right} |" for left, right in rows]
-    return "\n".join(lines)
-
-
-def build_guide_sections() -> dict[str, str]:
-    """Pure: the inventory tables AGENTS_GUIDE.md should hold, derived solely from tracked
-    repository sources (skills and procedures) so the guide never drifts across machines."""
-    skill_rows: list[tuple[str, str]] = []
-    for name in sorted(OUR_SKILLS):
-        md = PROCEDURES_DIR / f"{name}.md"
-        if not md.exists():
-            continue
-        desc = parse_frontmatter(md.read_text(encoding="utf-8", errors="replace")).get(
-            "description", ""
-        )
-        skill_rows.append((f"**{name}**", first_sentence(desc)))
-    skills = (
-        f"**{len(skill_rows)} shared skills** — say the trigger, the agent runs the procedure."
-        f"\n\n" + _md_table(("Skill", "What it does"), skill_rows)
-    )
-
-    proc_files = (
-        sorted(p.name for p in PROCEDURES_DIR.glob("*.md"))
-        if PROCEDURES_DIR.exists()
-        else []
-    )
-    procedures = (
-        f"**{len(proc_files)} files** in `procedures/` — the **canonical, tool-neutral source**. "
-        f"`sync_agent_stubs.py` generates {len(OUR_SKILLS)} shared Claude, Codex, and Antigravity "
-        f"skills FROM these, so every runtime reads the same "
-        f"markdown Claude runs:\n\n" + ", ".join(f"`{f}`" for f in proc_files)
-    )
-
-    return {
-        "skills": skills,
-        "procedures": procedures,
-    }
-
-
-def _replace_marked(text: str, key: str, body: str) -> str:
-    begin, end = f"<!-- BEGIN:{key} -->", f"<!-- END:{key} -->"
-    i, j = text.find(begin), text.find(end)
-    if i == -1 or j == -1 or j < i:
-        raise ValueError(f"missing or malformed <!-- BEGIN/END:{key} --> markers")
-    return text[: i + len(begin)] + "\n" + body.strip("\n") + "\n" + text[j:]
-
-
-def render_guide(current: str) -> str:
-    """Inject each generated inventory section into its marked region; all prose stays untouched."""
-    sections = build_guide_sections()
-    for key in GUIDE_MARKERS:
-        current = _replace_marked(current, key, sections[key])
-    return current
-
-
-def materialize_guide(dry: bool) -> list[str]:
-    """Regenerate AGENTS_GUIDE.md's inventory tables in place (prose preserved). Auto-fixed in SYNC."""
-    if not GUIDE_PATH.exists():
-        return ["SKIP AGENTS_GUIDE.md (not found)"]
-    current = GUIDE_PATH.read_text(encoding="utf-8", errors="replace")
-    try:
-        updated = render_guide(current)
-    except ValueError as exc:
-        return [f"AGENTS_GUIDE.md: {exc} — add the markers, then re-run"]
-    if (
-        updated.encode("utf-8") == GUIDE_PATH.read_bytes()
-    ):  # byte-exact, incl. LF (heals CRLF drift)
-        return []
-    if not dry:
-        GUIDE_PATH.write_bytes(updated.encode("utf-8"))
-    return [
-        "AGENTS_GUIDE.md: regenerated inventory tables (skills/procedures)"
-    ]
-
-
-def detect_guide_drift() -> list[str]:
-    """The human map's inventory tables fell out of sync with the filesystem (or lost its markers)."""
-    if not GUIDE_PATH.exists():
-        return []
-    current = GUIDE_PATH.read_text(encoding="utf-8", errors="replace")
-    try:
-        updated = render_guide(current)
-    except ValueError as exc:
-        return [f"AGENTS_GUIDE.md: {exc}"]
-    if _norm(updated) != _norm(current):
-        return [
-            "AGENTS_GUIDE.md: inventory tables stale vs filesystem — run snippets/sync_agent_stubs.py to regenerate"
-        ]
-    return []
-
-
 def detect_wrapper_drift(proj: Path) -> list[str]:
     """A project's CLAUDE.md / GEMINI.md should be a thin @import of the rulebook. Flag content
     that leaked into a wrapper (a one-off rule belongs in the rulebook, where every tool sees it)."""
@@ -899,11 +784,6 @@ def includes_machine_specific_inventory(argv: list[str]) -> bool:
     return "--artifacts-only" not in argv
 
 
-def includes_guide_validation(argv: list[str]) -> bool:
-    """Checks always validate the tracked human map, even without project mutation."""
-    return "--check" in argv
-
-
 def main() -> None:
     # Check before hooks, wrappers, skills or any other managed mutation.
     validate_global_source_layout()
@@ -914,7 +794,6 @@ def main() -> None:
     readonly = dry or check
     project_wiring = includes_project_wiring(sys.argv)
     machine_inventory = includes_machine_specific_inventory(sys.argv)
-    guide_validation = includes_guide_validation(sys.argv)
     if project_wiring and not PROJECT_ROOT.exists():
         print(f"project root not found: {PROJECT_ROOT}")
         sys.exit(1)
@@ -970,19 +849,6 @@ def main() -> None:
     if readonly:
         drift += detect_antigravity_skill_drift()
 
-    if machine_inventory:
-        guide_actions = materialize_guide(readonly)
-        if guide_actions:
-            print(
-                "[AGENTS_GUIDE.md — human map; inventory tables regenerated from the filesystem]"
-            )
-            for a in guide_actions:
-                print(f"  - {a}")
-    if readonly and (machine_inventory or guide_validation):
-        # `--check --artifacts-only` is the instruction-repo pre-push path. It must
-        # still catch a stale tracked guide even though it does not rewrite projects.
-        drift += detect_guide_drift()
-
     global_actions = materialize_global_rulebook_artifacts(readonly)
     if global_actions:
         print(
@@ -1006,7 +872,7 @@ def main() -> None:
         drift += detect_semantic_drift()
     else:
         drift += detect_semantic_drift(
-            docs=[GLOBAL_MD, AGENTS_MD, GEMINI_MD, CLAUDE_MD, GUIDE_PATH]
+            docs=[GLOBAL_MD, AGENTS_MD, GEMINI_MD, CLAUDE_MD]
             + sorted(PROCEDURES_DIR.rglob("*.md"))
         )
 
